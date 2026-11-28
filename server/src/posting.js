@@ -101,12 +101,18 @@ export const FREE_LATE_MIN = 15;
 
 const minOfDay = (c) => `(TO_NUMBER(TO_CHAR(${c},'HH24')) * 60 + TO_NUMBER(TO_CHAR(${c},'MI')))`;
 
-/** The ERP flags any minute past the shift start as late (IN_FLAG 1); turn the ones within the free window back into attended (111). */
+/**
+ * The ERP flags any minute past the shift start as late (IN_FLAG 1); turn the ones within the free window back into attended (111).
+ * Same for a punch on an official holiday of the employee: that is attendance on a day off, never a late.
+ */
 export async function clearFreeLate(exec, empId, from, to) {
   const r = await exec(
     `UPDATE EMP_IO_TIMES SET IN_FLAG = 111, IN_DESC = 'IN_OUT', LATE_IN = NULL
       WHERE IN_FLAG = 1 AND PERMESSION_TIME_IN IS NULL AND IN_TIME IS NOT NULL
-        AND ${minOfDay('IN_TIME')} - ${minOfDay('SHIFT_DATE_FROM')} <= :free
+        AND (${minOfDay('IN_TIME')} - ${minOfDay('SHIFT_DATE_FROM')} <= :free
+             OR EXISTS (SELECT 1 FROM OFFCIAL_HOLIDAY_D hd JOIN OFFCIAL_HOLIDAY_M hm ON hm.HOLIDAY_ID = hd.HOLIDAY_ID
+                         WHERE hd.EMP_ID = EMP_IO_TIMES.EMP_ID AND hm.F_DATE IS NOT NULL
+                           AND EMP_IO_TIMES.FROM_IO_DATE BETWEEN hm.F_DATE AND hm.T_DATE))
         ${empId == null ? '' : "AND EMP_ID = :e AND FROM_IO_DATE BETWEEN TO_DATE(:f,'YYYY-MM-DD') AND TO_DATE(:t,'YYYY-MM-DD')"}`,
     empId == null ? { free: FREE_LATE_MIN } : { free: FREE_LATE_MIN, e: empId, f: from, t: to },
   );
