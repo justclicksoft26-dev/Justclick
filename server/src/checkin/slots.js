@@ -3,10 +3,10 @@ export const TIMEZONE = process.env.CHECKIN_TZ || 'Asia/Riyadh';
 const m = (h, min = 0) => h * 60 + min;
 
 // Times are local (TIMEZONE), as [start, end) in minutes since midnight.
-// Working window: 07:30 - 14:00. Outside it both buttons are closed.
-// Check-in  : open 07:30 - 13:00
-// Check-out : open 13:45 - 14:00 (closed 07:30 - 13:00 and 13:00 - 13:45)
-export const CHECK_IN_CLOSED = [[m(0), m(7, 30)], [m(13), m(24)]];
+// Working window: 05:00 - 14:00. Outside it both buttons are closed.
+// Check-in  : open 05:00 - 13:00
+// Check-out : open 13:45 - 14:00 (closed 05:00 - 13:00 and 13:00 - 13:45)
+export const CHECK_IN_CLOSED = [[m(0), m(5, 0)], [m(13), m(24)]];
 export const CHECK_OUT_CLOSED = [[m(0), m(13, 45)], [m(14), m(24)]];
 
 export function now() {

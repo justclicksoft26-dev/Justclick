@@ -93,8 +93,8 @@ async function buildState(email) {
   if (inLog) inNote = 'Check-in recorded for today.';
   else if (!w.checkIn) {
     inNote =
-      minutes < 7 * 60 + 30 ? 'Check-in opens at 7:30 AM.'
-      : minutes >= 14 * 60 ? 'Attendance is closed for today (7:30 AM - 2:00 PM).'
+      minutes < 5 * 60 ? 'Check-in opens at 5:00 AM.'
+      : minutes >= 14 * 60 ? 'Attendance is closed for today (5:00 AM - 2:00 PM).'
       : 'Check-in is closed after 1:00 PM.';
   }
 
