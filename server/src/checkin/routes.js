@@ -93,8 +93,8 @@ async function buildState(email) {
   if (inLog) inNote = 'Check-in recorded for today.';
   else if (!w.checkIn) {
     inNote =
-      minutes < 5 * 60 ? 'Check-in opens at 5:00 AM.'
-      : minutes >= 14 * 60 ? 'Attendance is closed for today (5:00 AM - 2:00 PM).'
+      minutes < 6 * 60 ? 'Check-in opens at 6:00 AM.'
+      : minutes >= 14 * 60 ? 'Attendance is closed for today (6:00 AM - 2:00 PM).'
       : 'Check-in is closed after 1:00 PM.';
   }
 
@@ -103,7 +103,7 @@ async function buildState(email) {
   else if (OPEN_CHECKOUT) outNote = '';
   else if (minutes >= 14 * 60) outNote = 'Check-out is closed for today.';
   else if (!inLog) outNote = 'Check in first.';
-  else if (!w.checkOut) outNote = 'Check-out opens at 1:45 PM.';
+  else if (!w.checkOut) outNote = 'Check-out opens at 1:00 PM.';
 
   return {
     email,

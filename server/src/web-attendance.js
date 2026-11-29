@@ -13,7 +13,7 @@ const DAY_CLOSE = 14 * 60; // 2:00 PM, after this the day is over
 //  07:30 - 07:45  start of the day (on time)
 //  07:45 - 08:00  late: first quarter of a day
 //  after 08:00    late: second, half a day
-//  13:45 - 14:00  exit
+//  13:00 - 14:00  exit (from 2026-11-30; check-in opens 06:00)
 //  no check-in and no check-out = absent
 export const STATUS = {
   ON_TIME: 'في الموعد',
