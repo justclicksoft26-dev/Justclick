@@ -6,6 +6,7 @@ import { Alert, Badge, Field, Icon, OptionPicker, PageHeader, Spinner, notify } 
 
 const qs = (f) => {
   const p = new URLSearchParams({ from: f.from, to: f.to });
+  if (f.workMode) p.set('workMode', f.workMode);
   for (const k of ['depts', 'jobs', 'emps', 'branches']) if (f[k]?.length) p.set(k, f[k].join(','));
   return p.toString();
 };
@@ -13,7 +14,7 @@ const qs = (f) => {
 export default function Posting() {
   const [setup, setSetup] = useState(null);
   const [employees, setEmployees] = useState([]);
-  const [f, setF] = useState({ from: '', to: '', branches: [], depts: [], jobs: [], emps: [] });
+  const [f, setF] = useState({ from: '', to: '', branches: [], depts: [], jobs: [], emps: [], workMode: '' });
   const [tab, setTab] = useState('actual');
   const [rows, setRows] = useState(null);
   const [summary, setSummary] = useState(null);
@@ -81,9 +82,16 @@ export default function Posting() {
 
       <form className="card" onSubmit={post}>
         <div className="form-section">الفترة</div>
-        <div className="grid two">
+        <div className="grid">
           <Field label="من تاريخ"><input type="date" value={f.from} max={today()} onChange={set('from')} /></Field>
           <Field label="إلى تاريخ"><input type="date" value={f.to} max={today()} onChange={set('to')} /></Field>
+          <Field label="نوع الدوام">
+            <select value={f.workMode} onChange={(e) => setF({ ...f, workMode: e.target.value })}>
+              <option value="">الكل</option>
+              <option value="0">حضوري</option>
+              <option value="1">أونلاين</option>
+            </select>
+          </Field>
         </div>
 
         <div className="form-section">تحديد الموظفين <span className="muted">(اختياري)</span></div>

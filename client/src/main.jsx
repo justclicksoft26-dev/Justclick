@@ -6,7 +6,6 @@ import Employees from './pages/Employees.jsx';
 import ImportEmployees from './pages/ImportEmployees.jsx';
 import Holidays from './pages/Holidays.jsx';
 import Report from './pages/Report.jsx';
-import WebAttendanceReport from './pages/WebAttendanceReport.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import EmployeeDetails from './pages/EmployeeDetails.jsx';
 import Lookups from './pages/Lookups.jsx';
@@ -34,7 +33,6 @@ const NAV = [
     { to: '/reports/actual', label: 'المواعيد الفعلية', icon: 'clock' },
     { to: '/reports/late', label: 'التأخيرات والغياب', icon: 'alert' },
     { to: '/reports/late-only', label: 'التأخيرات اليومية', icon: 'clock' },
-    { to: '/reports/web-attendance', label: 'الحضور الإلكتروني', icon: 'users', admin: true },
   ] },
 ];
 
@@ -101,7 +99,6 @@ function Shell({ user, logout }) {
             <Route path="/reports/actual" element={<Report key="actual" kind="actual" />} />
             <Route path="/reports/late" element={<Report key="late" kind="late" />} />
             <Route path="/reports/late-only" element={<Report key="lateOnly" kind="lateOnly" />} />
-            {user.isAdmin && <Route path="/reports/web-attendance" element={<WebAttendanceReport />} />}
             <Route path="/posting" element={<Posting />} />
           </Routes>
         </main>

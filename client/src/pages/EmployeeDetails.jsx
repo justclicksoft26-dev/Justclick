@@ -90,7 +90,17 @@ export default function EmployeeDetails() {
           {filled(form.genderId) && <Field label="النوع" error={errors.genderId}><LookupSelect options={opts.genders} value={form.genderId} onChange={setVal('genderId')} /></Field>}
           {filled(form.mobile1) && <Field label="موبايل 1" error={errors.mobile1}><input value={form.mobile1} onChange={set('mobile1')} dir="ltr" inputMode="tel" /></Field>}
           {filled(form.mobile2) && <Field label="موبايل 2" error={errors.mobile2}><input value={form.mobile2} onChange={set('mobile2')} dir="ltr" inputMode="tel" /></Field>}
-          {filled(form.email) && <Field label="البريد الإلكتروني" error={errors.email}><input value={form.email} onChange={set('email')} dir="ltr" inputMode="email" /></Field>}
+          <Field label="البريد الإلكتروني" error={errors.email}><input value={form.email} onChange={set('email')} dir="ltr" inputMode="email" /></Field>
+          <Field label="نوع الدوام" error={errors.workMode}>
+            <div role="radiogroup" aria-label="نوع الدوام" style={{ display: 'flex', gap: 20, alignItems: 'center', minHeight: 40 }}>
+              {[{ v: 0, label: 'حضوري' }, { v: 1, label: 'أونلاين' }].map((o) => (
+                <label key={o.v} style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
+                  <input type="radio" name="workMode" checked={Number(form.workMode) === o.v} onChange={() => setVal('workMode')(o.v)} style={{ width: 'auto' }} />
+                  {o.label}
+                </label>
+              ))}
+            </div>
+          </Field>
           <Field label="الحالة" error={errors.status}>
             <select value={form.status} onChange={set('status')}>
               {SAVE_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}

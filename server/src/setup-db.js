@@ -29,4 +29,15 @@ if (await exists('ATTM_EMP_SETTING')) {
     )`);
   console.log('ATTM_EMP_SETTING: created');
 }
+// EMPLOYEES.WORK_MODE: 0 = on-site (حضوري), 1 = online (أونلاين)
+const hasWorkMode = (await query(
+  `SELECT COUNT(*) C FROM USER_TAB_COLUMNS WHERE TABLE_NAME = 'EMPLOYEES' AND COLUMN_NAME = 'WORK_MODE'`,
+)).rows[0].C > 0;
+if (hasWorkMode) {
+  console.log('EMPLOYEES.WORK_MODE: already exists');
+} else {
+  await query('ALTER TABLE EMPLOYEES ADD (WORK_MODE NUMBER(1) DEFAULT 0 NOT NULL)');
+  await query('ALTER TABLE EMPLOYEES ADD CONSTRAINT EMP_WORK_MODE_CK CHECK (WORK_MODE IN (0,1))');
+  console.log('EMPLOYEES.WORK_MODE: added');
+}
 await (await getPool()).close(0);

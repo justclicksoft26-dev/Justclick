@@ -11,7 +11,7 @@ const REPORTS = {
     subtitle: 'حضور وانصراف كل موظف يوميا مقارنة بموعد الدوام',
     endpoint: 'actual',
     file: 'actual-times',
-    columns: [['code', 'الكود'], ['name', 'الاسم'], ['branch', 'الفرع'], ['date', 'التاريخ'], ['dayName', 'اليوم'], ['shift', 'الدوام'], ['checkIn', 'الحضور'], ['checkOut', 'الانصراف'], ['lateMinutes', 'التأخير (د)'], ['penalty', 'الجزاء المستحق'], ['status', 'الحالة']],
+    columns: [['code', 'الكود'], ['name', 'الاسم'], ['branch', 'الفرع'], ['workMode', 'نوع الدوام'], ['date', 'التاريخ'], ['dayName', 'اليوم'], ['shift', 'الدوام'], ['checkIn', 'الحضور'], ['checkOut', 'الانصراف'], ['lateMinutes', 'التأخير (د)'], ['penalty', 'الجزاء المستحق'], ['status', 'الحالة']],
   },
   lateOnly: {
     title: 'التأخيرات اليومية',
@@ -19,14 +19,14 @@ const REPORTS = {
     endpoint: 'actual',
     file: 'late-only',
     pick: (r) => r.status === 'تأخير' && r.lateMinutes > 0,
-    columns: [['code', 'الكود'], ['name', 'الاسم'], ['branch', 'الفرع'], ['date', 'التاريخ'], ['dayName', 'اليوم'], ['shift', 'الدوام'], ['checkIn', 'الحضور'], ['lateMinutes', 'التأخير (د)'], ['penalty', 'الجزاء المستحق']],
+    columns: [['code', 'الكود'], ['name', 'الاسم'], ['branch', 'الفرع'], ['workMode', 'نوع الدوام'], ['date', 'التاريخ'], ['dayName', 'اليوم'], ['shift', 'الدوام'], ['checkIn', 'الحضور'], ['lateMinutes', 'التأخير (د)'], ['penalty', 'الجزاء المستحق']],
   },
   late: {
     title: 'تقرير التأخيرات والغياب',
     subtitle: 'عدد التأخيرات والغيابات وأيام الخصم لكل موظف',
     endpoint: 'late-absent',
     file: 'late-absence',
-    columns: [['code', 'الكود'], ['name', 'الاسم'], ['branch', 'الفرع'], ['lateCount', 'عدد التأخيرات'], ['lateMinutes', 'إجمالي دقائق التأخير'], ['tier1', '06:16–06:35'], ['tier2', '06:36–06:55'], ['tier3', '06:56–07:30'], ['over', 'بعد 07:30'], ['deductionDays', 'أيام الخصم'], ['penalty', 'الجزاء المستحق'], ['absentCount', 'الغيابات']],
+    columns: [['code', 'الكود'], ['name', 'الاسم'], ['branch', 'الفرع'], ['workMode', 'نوع الدوام'], ['lateCount', 'عدد التأخيرات'], ['lateMinutes', 'إجمالي دقائق التأخير'], ['tier1', '06:16–06:35'], ['tier2', '06:36–06:55'], ['tier3', '06:56–07:30'], ['over', 'بعد 07:30'], ['deductionDays', 'أيام الخصم'], ['penalty', 'الجزاء المستحق'], ['absentCount', 'الغيابات']],
   },
 };
 
@@ -70,10 +70,11 @@ export default function Report({ kind }) {
   const [jobs, setJobs] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [band, setBand] = useState('');
+  const [workMode, setWorkMode] = useState('');
   // the filters of the last run: the late-report links carry these, not whatever is half-typed in the form
-  const [applied, setApplied] = useState({ from: '', to: '', branch: '', jobs: [] });
+  const [applied, setApplied] = useState({ from: '', to: '', branch: '', jobs: [], workMode: '' });
 
-  async function run(f = from, t = to, e = emps, b = branch, bd = band, j = jobs) {
+  async function run(f = from, t = to, e = emps, b = branch, bd = band, j = jobs, wm = workMode) {
     setErr('');
     setBusy(true);
     try {
@@ -81,8 +82,9 @@ export default function Report({ kind }) {
       if (e.length) p.set('emps', e.join(','));
       if (b) p.set('branches', b);
       if (j.length) p.set('jobs', j.join(','));
+      if (wm) p.set('workMode', wm);
       const rows = await api(`/api/posting/${cfg.endpoint}?${p}`);
-      setApplied({ from: f, to: t, branch: b, jobs: j });
+      setApplied({ from: f, to: t, branch: b, jobs: j, workMode: wm });
       setData(cfg.pick ? rows.filter((r) => cfg.pick(r) && inBand(r.lateMinutes, bd)) : rows);
     } catch (x) {
       setErr(x.message);
@@ -111,6 +113,7 @@ export default function Report({ kind }) {
         const def = bl.length === 1 && !s.isAdmin ? String(bl[0].id) : sp.get('branch') || '';
         const pickedEmps = (sp.get('emps') || '').split(',').filter(Boolean);
         const bd = LATE_BANDS.some((x) => x.key === sp.get('band')) ? sp.get('band') : '';
+        const wm = ['0', '1'].includes(sp.get('workMode')) ? sp.get('workMode') : '';
         setFrom(r.from);
         setTo(r.to);
         setEmps(pickedEmps);
@@ -119,7 +122,8 @@ export default function Report({ kind }) {
         setBranch(def);
         setJobs(pickedJobs);
         setBand(bd);
-        return run(r.from, r.to, pickedEmps, def, bd, pickedJobs);
+        setWorkMode(wm);
+        return run(r.from, r.to, pickedEmps, def, bd, pickedJobs, wm);
       })
       .catch((x) => { setErr(x.message); setBusy(false); });
   }, [kind, search]);
@@ -175,6 +179,7 @@ export default function Report({ kind }) {
         <span>من {applied.from} إلى {applied.to}</span>
         {applied.branch && <span>الفرع: {branches.find((b) => String(b.id) === String(applied.branch))?.name}</span>}
         {applied.jobs.length > 0 && <span>الوظيفة: {jobCountLabel(applied.jobs, jobList)}</span>}
+        {applied.workMode && <span>نوع الدوام: {applied.workMode === '1' ? 'أونلاين' : 'حضوري'}</span>}
       </div>
 
       <form className="filterbar" onSubmit={submit}>
@@ -195,6 +200,14 @@ export default function Report({ kind }) {
             </select>
           </label>
         )}
+        <label className="fb-field">
+          <span>نوع الدوام</span>
+          <select value={workMode} onChange={(e) => setWorkMode(e.target.value)}>
+            <option value="">الكل</option>
+            <option value="0">حضوري</option>
+            <option value="1">أونلاين</option>
+          </select>
+        </label>
         <div className="fb-field">
           <span>الوظيفة</span>
           <MultiSelect options={jobList} value={jobs} onChange={setJobs} label={jobCountLabel(jobs, jobList)} placeholder="بحث في الوظائف" />
@@ -203,7 +216,7 @@ export default function Report({ kind }) {
           <Icon name="users" size={16} />{emps.length ? `${emps.length} موظف محدد` : 'كل الموظفين'}
         </button>
         {band && (
-          <button type="button" className="btn ghost pressed" onClick={() => { setBand(''); run(from, to, emps, branch, '', jobs); }} title="إلغاء تصفية الفئة">
+          <button type="button" className="btn ghost pressed" onClick={() => { setBand(''); run(from, to, emps, branch, '', jobs, workMode); }} title="إلغاء تصفية الفئة">
             {LATE_BANDS.find((x) => x.key === band)?.label} ✕
           </button>
         )}
@@ -246,7 +259,7 @@ export default function Report({ kind }) {
         {!busy && data && kind === 'late' && (
           <LateTable
             rows={shown}
-            link={(r, b) => `/reports/late-only?${new URLSearchParams({ from: applied.from, to: applied.to, emps: r.code, band: b, ...(applied.branch ? { branch: applied.branch } : {}), ...(applied.jobs.length ? { jobs: applied.jobs.join(',') } : {}) })}`}
+            link={(r, b) => `/reports/late-only?${new URLSearchParams({ from: applied.from, to: applied.to, emps: r.code, band: b, ...(applied.branch ? { branch: applied.branch } : {}), ...(applied.jobs.length ? { jobs: applied.jobs.join(',') } : {}), ...(applied.workMode ? { workMode: applied.workMode } : {}) })}`}
           />
         )}
       </section>

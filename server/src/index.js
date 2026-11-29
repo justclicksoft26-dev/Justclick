@@ -6,8 +6,8 @@ import ZKLib from 'node-zklib';
 import { validateEmployee, validateEmployeeUpdate, parsePunchCsv, validatePunches, isValidDate, latestDate, localToday } from './validation.js';
 import { getActualTimes, getDefaults, getLookups, getPostedRange, postActualTimes, summarizeLateAbsent } from './posting.js';
 import { getDashboard } from './dashboard.js';
-import { getWebAttendance } from './web-attendance.js';
 import checkinRouter from './checkin/routes.js';
+import { startOnlineSweep } from './online-posting.js';
 import { LOOKUP_TYPES, allOptions, createValue, deleteValue, Duplicate, listTypes, listValues, typeById, updateValue, validateLookup } from './lookups.js';
 import { importEmployees, templateBuffer } from './import-employees.js';
 import { currentUser, login, requireAdmin, requireAuth } from './auth.js';
@@ -47,7 +47,7 @@ app.post('/api/agent/punches', express.json({ limit: '2mb' }), async (req, res, 
 });
 
 app.use(express.json());
-// staff web check-in at /attendance (client) -> /api/attendance (here): own OTP login, so it sits before requireAuth
+// staff web check-in at /attendance (client) -> /api/attendance (here): signs in with a registered email (Oracle), so it sits before requireAuth
 app.set('trust proxy', 1);
 app.use('/api/attendance', checkinRouter);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
@@ -57,7 +57,6 @@ const nowInfo = () => {
   const d = new Date();
   return { date: localToday(), minutes: d.getHours() * 60 + d.getMinutes() };
 };
-const badRange = (f, t) => !isValidDate(f) || !isValidDate(t) || f > t;
 
 // ---------- auth (ERP: ACC_USERS, password checked by AUTH_F) ----------
 app.post('/api/auth/login', wrap(async (req, res) => {
@@ -274,6 +273,7 @@ const listOf = (v) => (v ? String(v).split(',').filter(Boolean) : []);
 const branchesFor = (req, requested) => (req.branch != null ? [req.branch] : (Array.isArray(requested) ? requested : listOf(requested)).map(Number).filter(Number.isInteger));
 const filtersFrom = (src) => ({
   from: src.from, to: src.to, depts: listOf(src.depts), jobs: listOf(src.jobs), emps: listOf(src.emps), branches: listOf(src.branches),
+  workMode: ['0', '1'].includes(String(src.workMode ?? '')) ? String(src.workMode) : '',
 });
 const checkRange = ({ from, to }) => {
   if (!isValidDate(from) || !isValidDate(to) || from > to) return 'اختر فترة صحيحة';
@@ -291,7 +291,7 @@ app.get('/api/posting/setup', wrap(async (req, res) => {
 }));
 
 app.post('/api/posting/post', wrap(async (req, res) => {
-  const f = { from: req.body.from, to: req.body.to, depts: req.body.depts, jobs: req.body.jobs, emps: req.body.emps, branches: branchesFor(req, req.body.branches) };
+  const f = { from: req.body.from, to: req.body.to, depts: req.body.depts, jobs: req.body.jobs, emps: req.body.emps, branches: branchesFor(req, req.body.branches), workMode: ['0', '1'].includes(String(req.body.workMode ?? '')) ? String(req.body.workMode) : '' };
   const bad = checkRange(f);
   if (bad) return res.status(400).json({ message: bad });
   res.json(await postActualTimes(f));
@@ -315,20 +315,6 @@ app.get('/api/posting/late-absent', wrap(async (req, res) => {
   res.json(summarizeLateAbsent(await getActualTimes(f), active));
 }));
 
-// Web check-in report (MongoDB, see web-attendance.js): admin only because those employees have no branch
-app.get('/api/web-attendance/report', requireAdmin, wrap(async (req, res) => {
-  const from = String(req.query.from ?? '');
-  const to = String(req.query.to ?? '');
-  if (badRange(from, to)) return res.status(400).json({ message: 'تاريخ غير صحيح' });
-  const emails = String(req.query.emails ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-  try {
-    res.json(await getWebAttendance(from, to, emails));
-  } catch (e) {
-    console.error('web-attendance:', e.message);
-    res.status(502).json({ message: 'تعذر قراءة سجلات الحضور (MongoDB): ' + e.message });
-  }
-}));
-
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ message: 'حدث خطأ في الخادم' });
@@ -336,3 +322,4 @@ app.use((err, _req, res, _next) => {
 
 const port = Number(process.env.PORT) || 5000;
 app.listen(port, () => console.log(`API on http://127.0.0.1:${port}`));
+startOnlineSweep();

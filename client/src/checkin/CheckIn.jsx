@@ -20,7 +20,7 @@ async function call(path, { method = 'GET', body } = {}) {
     throw Object.assign(new Error('Cannot reach the server'), { status: 0 });
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: res.status, suggestions: data.suggestions ?? [] });
   return data;
 }
 
@@ -30,12 +30,14 @@ function Login({ onSuccess }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
 
   async function sendCode(e) {
     e?.preventDefault();
     setError('');
     setInfo('');
+    setSuggestions([]);
     const clean = email.trim().toLowerCase();
     setLoading(true);
     try {
@@ -46,6 +48,7 @@ function Login({ onSuccess }) {
       setInfo(`A 6-digit code was sent to ${clean}`);
     } catch (err) {
       setError(err.message);
+      setSuggestions(err.suggestions ?? []);
     } finally {
       setLoading(false);
     }
@@ -72,8 +75,16 @@ function Login({ onSuccess }) {
       {step === 'email' ? (
         <form onSubmit={sendCode}>
           <label htmlFor="ck-email">Email</label>
-          <input id="ck-email" type="email" placeholder="name@horizon.sch.sa" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus required />
+          <input id="ck-email" type="email" placeholder="name@horizon.sch.sa" value={email} onChange={(e) => { setEmail(e.target.value); setSuggestions([]); }} autoFocus required />
           {error && <div className="ck-alert error">{error}</div>}
+          {suggestions.length > 0 && (
+            <div className="ck-tip" role="note">
+              <b>Did you mistype your email?</b> Tap the right one:
+              {suggestions.map((s) => (
+                <button key={s} type="button" className="ck-suggest" title="Use this email" onClick={() => { setEmail(s); setSuggestions([]); setError(''); }}>{s}</button>
+              ))}
+            </div>
+          )}
           <button className="ck-btn primary" disabled={loading}>{loading ? 'Signing in...' : 'Sign in'}</button>
         </form>
       ) : (

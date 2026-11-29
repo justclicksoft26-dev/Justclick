@@ -16,11 +16,11 @@ export function ActualTable({ rows, emptyText }) {
   return (
     <div className="table-wrap">
       <table>
-        <thead><tr><th>الكود</th><th>الاسم</th><th>الفرع</th><th>التاريخ</th><th>اليوم</th><th>الدوام</th><th>الحضور</th><th>الانصراف</th><th className="num">التأخير (د)</th><th>الجزاء المستحق</th><th>الحالة</th></tr></thead>
+        <thead><tr><th>الكود</th><th>الاسم</th><th>الفرع</th><th>نوع الدوام</th><th>التاريخ</th><th>اليوم</th><th>الدوام</th><th>الحضور</th><th>الانصراف</th><th className="num">التأخير (د)</th><th>الجزاء المستحق</th><th>الحالة</th></tr></thead>
         <tbody>
           {rows.map((r) => (
             <tr key={`${r.code}-${r.date}`}>
-              <td className="mono strong">{r.code}</td><td>{r.name}</td><td>{r.branch || '-'}</td><td className="mono">{r.date}</td><td>{r.dayName}</td>
+              <td className="mono strong">{r.code}</td><td>{r.name}</td><td>{r.branch || '-'}</td><td><Badge tone={r.workMode === 'أونلاين' ? 'info' : 'neutral'}>{r.workMode}</Badge></td><td className="mono">{r.date}</td><td>{r.dayName}</td>
               <td dir="rtl" className="mono">{r.shift ? r.shift.split(' - ').map((t, i) => <span key={i}>{i > 0 && ' - '}<bdi>{t}</bdi></span>) : '-'}</td><td className="mono">{r.checkIn ?? '-'}</td><td className="mono">{r.checkOut ?? '-'}</td>
               <td className="num">{r.lateMinutes || '-'}</td>
               <td className="strong">{r.penalty}</td>
@@ -42,7 +42,7 @@ export function LateTable({ rows, link }) {
         <table>
           <thead>
             <tr>
-              <th>الكود</th><th>الاسم</th><th>الفرع</th><th className="num">عدد التأخيرات</th><th className="num">إجمالي دقائق التأخير</th>
+              <th>الكود</th><th>الاسم</th><th>الفرع</th><th>نوع الدوام</th><th className="num">عدد التأخيرات</th><th className="num">إجمالي دقائق التأخير</th>
               {LATE_BANDS.map((b) => <th key={b.key} className="num">{b.label}</th>)}
               <th className="num">أيام الخصم</th><th>الجزاء المستحق</th><th className="num">الغيابات</th>
             </tr>
@@ -50,7 +50,7 @@ export function LateTable({ rows, link }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.code}>
-                <td className="mono strong">{r.code}</td><td>{r.name}</td><td>{r.branch || '-'}</td>
+                <td className="mono strong">{r.code}</td><td>{r.name}</td><td>{r.branch || '-'}</td><td><Badge tone={r.workMode === 'أونلاين' ? 'info' : 'neutral'}>{r.workMode}</Badge></td>
                 <td className="num">{r.lateCount ? <Badge tone="warning">{r.lateCount}</Badge> : '-'}</td>
                 <td className="num">{r.lateMinutes}</td>
                 {LATE_BANDS.map((b) => (

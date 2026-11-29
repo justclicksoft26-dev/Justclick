@@ -132,6 +132,8 @@ export function validateEmployeeUpdate(body, lookupFields, today = localToday())
   if (birth && (!isValidDate(birth) || birth >= today)) errors.birthDate = 'تاريخ الميلاد غير صحيح';
   if (values.status === 'RESIGNED' && endDate && (!isValidDate(endDate) || endDate < values.hireDate)) errors.endDate = 'تاريخ ترك العمل غير صحيح';
   if (String(body.name ?? '').length > 200) errors.name = 'الاسم طويل جدا';
+  const wm = body.workMode == null || body.workMode === '' ? 0 : Number(body.workMode);
+  if (wm !== 0 && wm !== 1) errors.workMode = 'اختر حضوري أو أونلاين';
 
   const lookups = {};
   for (const f of lookupFields) lookups[f] = optId(body[f]);
@@ -139,7 +141,7 @@ export function validateEmployeeUpdate(body, lookupFields, today = localToday())
     errors,
     values: {
       ...values,
-      nameEn: text('nameEn', 200), email, mobile1, mobile2, birthDate: birth || null,
+      nameEn: text('nameEn', 200), email, workMode: wm === 1 ? 1 : 0, mobile1, mobile2, birthDate: birth || null,
       endDate: values.status === 'RESIGNED' ? endDate || today : null,
       address: text('address', 1000), notes: text('notes', 1000), lookups,
     },

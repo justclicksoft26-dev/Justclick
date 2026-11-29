@@ -341,7 +341,7 @@ export async function deleteEmployee(code) {
 export async function getEmployee(code) {
   const id = Number(code);
   const r = (await query(
-    `SELECT TRIM(EMP_NAME_EN) NAME_EN, ${ymd('BIRTH_DATE')} BIRTH, TRIM(MOBILE_1) M1, TRIM(MOBILE_2) M2, TRIM(E_MAIL) MAIL,
+    `SELECT TRIM(EMP_NAME_EN) NAME_EN, ${ymd('BIRTH_DATE')} BIRTH, TRIM(MOBILE_1) M1, TRIM(MOBILE_2) M2, TRIM(E_MAIL) MAIL, WORK_MODE WM,
             TRIM(EMP_ADDRESS) ADDR, TRIM(EMP_NOTES) NOTES, ${LOOKUP_TYPES.map((t) => `${t.col} "${t.field}"`).join(', ')}
        FROM EMPLOYEES WHERE EMP_ID = :id`,
     { id },
@@ -352,7 +352,7 @@ export async function getEmployee(code) {
   const { holidays, vacations, shifts, _id, ...pub } = base;
   return {
     ...pub,
-    nameEn: r.NAME_EN ?? '', birthDate: r.BIRTH, mobile1: r.M1 ?? '', mobile2: r.M2 ?? '', email: r.MAIL ?? '',
+    nameEn: r.NAME_EN ?? '', birthDate: r.BIRTH, mobile1: r.M1 ?? '', mobile2: r.M2 ?? '', email: r.MAIL ?? '', workMode: r.WM === 1 ? 1 : 0,
     address: r.ADDR ?? '', notes: r.NOTES ?? '',
     ...Object.fromEntries(LOOKUP_TYPES.map((t) => [t.field, r[t.field]])),
   };
@@ -366,6 +366,10 @@ export async function updateEmployee(code, v) {
     if (!(await exec('SELECT 1 FROM EMPLOYEES WHERE EMP_ID = :id', { id })).rows.length) return { found: false };
     if ((await exec('SELECT 1 FROM EMPLOYEES WHERE TRIM(ID_NO) = :n AND EMP_ID <> :id', { n: v.nid, id })).rows.length) {
       throw new Conflict({ nationalId: 'رقم الهوية مسجل لموظف آخر' });
+    }
+    // the email is the web check-in login, so two employees cannot share it
+    if (v.email && (await exec('SELECT 1 FROM EMPLOYEES WHERE LOWER(TRIM(E_MAIL)) = LOWER(:m) AND EMP_ID <> :id', { m: v.email, id })).rows.length) {
+      throw new Conflict({ email: 'البريد الإلكتروني مسجل لموظف آخر' });
     }
     for (const t of LOOKUP_TYPES) {
       const val = v.lookups[t.field];
@@ -381,14 +385,14 @@ export async function updateEmployee(code, v) {
     const binds = {
       br: v.branchId,
       id, name: v.name, nameEn: v.nameEn || null, nid: v.nid, hd: v.hireDate, bd: v.birthDate, m1: v.mobile1 || null, m2: v.mobile2 || null,
-      mail: v.email || null, addr: v.address || null, notes: v.notes || null,
+      mail: v.email || null, wm: v.workMode, addr: v.address || null, notes: v.notes || null,
       active: v.status === 'SUSPENDED' ? 'N' : 'Y', ended: v.status === 'RESIGNED' ? 'Y' : 'N', ed: v.endDate,
     };
     LOOKUP_TYPES.forEach((t, i) => { binds[`l${i}`] = v.lookups[t.field]; });
     await exec(
       `UPDATE EMPLOYEES SET EMP_NAME_AR = :name, EMP_NAME_EN = :nameEn, ID_NO = :nid,
               HIRE_DATE = TO_DATE(:hd,'YYYY-MM-DD'), BIRTH_DATE = TO_DATE(:bd,'YYYY-MM-DD'),
-              MOBILE_1 = :m1, MOBILE_2 = :m2, E_MAIL = :mail, EMP_ADDRESS = :addr, EMP_NOTES = :notes,
+              MOBILE_1 = :m1, MOBILE_2 = :m2, E_MAIL = :mail, WORK_MODE = :wm, EMP_ADDRESS = :addr, EMP_NOTES = :notes,
               EMP_ACTIVE = :active, END_SERVICE_FLG = :ended, END_SERVICE_DATE = TO_DATE(:ed,'YYYY-MM-DD'),
               BRANCH_ID = NVL(:br, BRANCH_ID),
               ${LOOKUP_TYPES.map((t, i) => `${t.col} = :l${i}`).join(', ')}

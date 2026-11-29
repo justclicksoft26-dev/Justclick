@@ -24,9 +24,12 @@ export async function getLookups() {
 const ids = (list) => (Array.isArray(list) ? list.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : []);
 
 /** Employees in scope, as the ERP screen does: those with an EMP_VAR_STATUS row for the current HR period. */
-export async function selectEmployees({ from, depts = [], jobs = [], emps = [], branches = [] }, exec = query) {
+export async function selectEmployees({ from, depts = [], jobs = [], emps = [], branches = [], workMode = '' }, exec = query) {
   const hr = await getDefaults();
   const binds = { y: hr.year, m: hr.month, f: from };
+  // work type filter: 1 = online, 0 = on-site, anything else = both
+  const mode = String(workMode) === '1' || String(workMode) === '0' ? Number(workMode) : null;
+  if (mode != null) binds.wm = mode;
   const filter = (col, list, tag) => {
     const v = ids(list);
     if (!v.length) return '';
@@ -37,6 +40,7 @@ export async function selectEmployees({ from, depts = [], jobs = [], emps = [], 
       FROM EMPLOYEES e JOIN EMP_VAR_STATUS ev ON ev.EMP_ID = e.EMP_ID
      WHERE ev.VAR_YEAR = :y AND ev.VAR_MONTH = :m
        AND (e.END_SERVICE_DATE IS NULL OR e.END_SERVICE_DATE > TO_DATE(:f,'YYYY-MM-DD'))
+       ${mode != null ? 'AND e.WORK_MODE = :wm' : ''}
        ${filter('ev.DEPT_CODE', depts, 'd')}${filter('ev.JOB_CODE', jobs, 'j')}${filter('ev.EMP_ID', emps, 'e')}${filter('e.BRANCH_ID', branches, 'b')}
      ORDER BY ev.EMP_ID`;
   const { rows } = await exec(sql, binds);
@@ -135,6 +139,9 @@ export async function dropPendingAbsence(exec, empId, from, to) {
   return r.rowsAffected;
 }
 
+/** EMPLOYEES.WORK_MODE: 1 = online, anything else = on-site. */
+export const workModeLabel = (v) => (Number(v) === 1 ? 'أونلاين' : 'حضوري');
+
 const toMin = (s) => (s ? Number(s.slice(0, 2)) * 60 + Number(s.slice(3)) : null);
 
 // IN_FLAG / OUT_FLAG values written by POST_IO_EMP_PRC
@@ -166,7 +173,7 @@ export async function getActualTimes(filters) {
   const binds = { f: readFrom, t: to };
   emps.forEach((e, i) => { binds[`i${i}`] = e.id; });
   const { rows } = await query(
-    `SELECT x.EMP_ID, TRIM(e.EMP_NAME_AR) NAME, e.BRANCH_ID, TRIM(br.BRANCH_NAME_AR) BRANCH, ${ymd('x.FROM_IO_DATE')} D, ${hhmm('x.IN_TIME')} IN_T, ${hhmm('x.OUT_TIME')} OUT_T,
+    `SELECT x.EMP_ID, TRIM(e.EMP_NAME_AR) NAME, e.WORK_MODE WM, e.BRANCH_ID, TRIM(br.BRANCH_NAME_AR) BRANCH, ${ymd('x.FROM_IO_DATE')} D, ${hhmm('x.IN_TIME')} IN_T, ${hhmm('x.OUT_TIME')} OUT_T,
             x.IN_FLAG, x.OUT_FLAG, ${hhmm('x.SHIFT_DATE_FROM')} SHIFT_F, ${hhmm('x.SHIFT_DATE_TO')} SHIFT_T, NVL(g.GRACE_MIN, 0) GRACE
        FROM EMP_IO_TIMES x JOIN EMPLOYEES e ON e.EMP_ID = x.EMP_ID
        LEFT JOIN BRANCHES br ON br.BRANCH_ID = e.BRANCH_ID
@@ -197,6 +204,7 @@ export async function getActualTimes(filters) {
       code: String(r.EMP_ID),
       name: r.NAME,
       branch: r.BRANCH ?? '',
+      workMode: workModeLabel(r.WM),
       date: r.D,
       dayName: dayNames[new Date(`${r.D}T00:00:00Z`).getUTCDay()],
       checkIn: r.IN_T,
@@ -248,7 +256,7 @@ export function summarizeLateAbsent(rows, activeCodes) {
   for (const r of rows) {
     if (!activeCodes.has(r.code)) continue;
     const s = by.get(r.code) ?? {
-      code: r.code, name: r.name, branch: r.branch, lateCount: 0, lateMinutes: 0, absentCount: 0,
+      code: r.code, name: r.name, branch: r.branch, workMode: r.workMode, lateCount: 0, lateMinutes: 0, absentCount: 0,
       tier1: 0, tier2: 0, tier3: 0, over: 0, days: 0, b30: 0, b120: 0, bOver: 0, deductionDays: 0, penalty: '-',
     };
     if (r.status === 'تأخير') {

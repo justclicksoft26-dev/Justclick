@@ -30,6 +30,16 @@ export function localParts(d = now()) {
   };
 }
 
+/** Local wall-clock time as 'YYYY-MM-DD HH:MM:SS' (what ATT_EMP stores). */
+export function localStamp(d = now()) {
+  const f = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIMEZONE, hour12: false,
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${String(Number(p.hour) % 24).padStart(2, '0')}:${p.minute}:${p.second}`;
+}
+
 const inRanges = (min, ranges) => ranges.some(([a, b]) => min >= a && min < b);
 
 export function windows(minutes = localParts().minutes) {
