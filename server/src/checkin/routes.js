@@ -103,7 +103,7 @@ async function buildState(email) {
   else if (OPEN_CHECKOUT) outNote = '';
   else if (minutes >= 14 * 60) outNote = 'Check-out is closed for today.';
   else if (!inLog) outNote = 'Check in first.';
-  else if (!w.checkOut) outNote = 'Check-out opens at 1:00 PM.';
+  else if (!w.checkOut) outNote = 'Check-out opens at 1:30 PM.';
 
   return {
     email,

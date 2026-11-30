@@ -5,9 +5,9 @@ const m = (h, min = 0) => h * 60 + min;
 // Times are local (TIMEZONE), as [start, end) in minutes since midnight.
 // Working window: 06:00 - 14:00. Outside it both buttons are closed.
 // Check-in  : open 06:00 - 13:00
-// Check-out : open 13:00 - 14:00
+// Check-out : open 13:30 - 14:00
 export const CHECK_IN_CLOSED = [[m(0), m(6, 0)], [m(13), m(24)]];
-export const CHECK_OUT_CLOSED = [[m(0), m(13, 0)], [m(14), m(24)]];
+export const CHECK_OUT_CLOSED = [[m(0), m(13, 30)], [m(14), m(24)]];
 
 export function now() {
   return new Date();

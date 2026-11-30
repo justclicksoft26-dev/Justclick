@@ -69,7 +69,7 @@ function Login({ onSuccess }) {
     <>
       <h1>Staff Attendance</h1>
       <p className="ck-muted">Sign in with your school email</p>
-      <p className="ck-muted">Check-in: 6:00 AM - 1:00 PM. Check-out: 1:00 PM - 2:00 PM.</p>
+      <p className="ck-muted">Check-in: 6:00 AM - 1:00 PM. Check-out: 1:30 PM - 2:00 PM.</p>
       {step === 'email' ? (
         <form onSubmit={sendCode}>
           <label htmlFor="ck-email">Email</label>
@@ -153,7 +153,7 @@ function Today({ onLogout }) {
           {checkOut.note && <p className="ck-hint">{checkOut.note}</p>}
         </div>
       </div>
-      <p className="ck-muted">Check-in opens 6:00 AM (until 1:00 PM). Check-out opens 1:00 PM (until 2:00 PM).</p>
+      <p className="ck-muted">Check-in opens 6:00 AM (until 1:00 PM). Check-out opens 1:30 PM (until 2:00 PM).</p>
       {message && <div className="ck-alert success">{message}</div>}
       {error && <div className="ck-alert error">{error}</div>}
     </>
