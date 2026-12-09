@@ -1,8 +1,10 @@
 import ExcelJS from 'exceljs';
 import { Conflict, createEmployee } from './erp.js';
 import { validateEmployee } from './validation.js';
+import { getShifts, typeOfMode } from './work-shifts.js';
 
-// Excel columns (Arabic or English header). Required: code, name, nationalId, job, hireDate, shiftStart, shiftEnd, weeklyOff.
+// Excel columns (Arabic or English header). Required: code, name, nationalId, job, hireDate, weeklyOff.
+// workType (حضوري / أونلاين) is optional, on-site when blank; the shift times come from the type (shifts screen).
 const COLUMNS = [
   { key: 'code', label: 'الكود', aliases: ['code', 'id', 'كود', 'كود الموظف', 'رقم الموظف'] },
   { key: 'name', label: 'الاسم', aliases: ['name', 'اسم', 'اسم الموظف'] },
@@ -10,8 +12,7 @@ const COLUMNS = [
   { key: 'job', label: 'الوظيفة', aliases: ['job', 'وظيفة', 'المسمى الوظيفي'] },
   { key: 'hireDate', label: 'تاريخ التعيين', aliases: ['hiredate', 'hire date', 'تعيين', 'التعيين'] },
   { key: 'status', label: 'الحالة', aliases: ['status', 'حالة'] },
-  { key: 'shiftStart', label: 'بداية الدوام', aliases: ['shiftstart', 'start', 'من', 'بداية', 'حضور'] },
-  { key: 'shiftEnd', label: 'نهاية الدوام', aliases: ['shiftend', 'end', 'الى', 'إلى', 'نهاية', 'انصراف'] },
+  { key: 'workType', label: 'نوع الدوام', aliases: ['worktype', 'work type', 'workmode', 'type', 'نوع', 'حضوري / اونلاين', 'حضوري/اونلاين'] },
   { key: 'weeklyOff', label: 'الإجازة الأسبوعية', aliases: ['weeklyoff', 'weekly off', 'اجازة', 'إجازة', 'الاجازة', 'الإجازة', 'الاجازة الاسبوعية'] },
   { key: 'graceMin', label: 'السماحية', aliases: ['grace', 'gracemin', 'سماحية', 'السماحيه'] },
 ];
@@ -21,6 +22,11 @@ const HEADER_KEY = new Map(COLUMNS.flatMap((c) => [c.label, c.key, ...c.aliases]
 const STATUS_MAP = new Map([
   ['نشط', 'ACTIVE'], ['active', 'ACTIVE'], ['موقوف', 'SUSPENDED'], ['suspended', 'SUSPENDED'],
   ['مستقيل', 'RESIGNED'], ['resigned', 'RESIGNED'],
+]);
+// work type -> EMPLOYEES.WORK_MODE (0 on-site, 1 online)
+const MODE_MAP = new Map([
+  ['حضوري', 0], ['حضور', 0], ['onsite', 0], ['on-site', 0], ['office', 0], ['0', 0],
+  ['اونلاين', 1], ['اون لاين', 1], ['online', 1], ['remote', 1], ['عن بعد', 1], ['1', 1],
 ]);
 // JS getDay() numbers (0 = Sunday), same as the employee form
 const DAY_MAP = new Map([
@@ -42,17 +48,6 @@ function toDate(v) {
   return m ? `${m[3]}-${p2(m[2])}-${p2(m[1])}` : s;
 }
 
-function toTime(v) {
-  v = raw(v);
-  if (v instanceof Date) return `${p2(v.getUTCHours())}:${p2(v.getUTCMinutes())}`;
-  if (typeof v === 'number' && v >= 0 && v < 1) {
-    const mins = Math.round(v * 1440);
-    return `${p2(Math.floor(mins / 60) % 24)}:${p2(mins % 60)}`;
-  }
-  const m = /^(\d{1,2}):(\d{2})/.exec(String(v ?? '').trim());
-  return m ? `${p2(m[1])}:${m[2]}` : String(v ?? '').trim();
-}
-
 function toDays(v) {
   const parts = String(raw(v) ?? '').split(/[,،;/\-+\n]|\sو\s/).map((x) => x.trim().replace(/^ال(?=\S{3,})/, 'ال')).filter(Boolean);
   return parts.map((x) => DAY_MAP.get(norm(x)) ?? NaN);
@@ -68,7 +63,7 @@ export async function templateBuffer() {
   ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00294F' } };
   ws.addRow({
     code: '101', name: 'محمد أحمد', nationalId: '1098010101', job: 'محاسب', hireDate: '2025-01-01', status: 'نشط',
-    shiftStart: '06:00', shiftEnd: '13:30', weeklyOff: 'الجمعة، السبت', graceMin: 14,
+    workType: 'حضوري', weeklyOff: 'الجمعة، السبت', graceMin: 14,
   });
   return wb.xlsx.writeBuffer();
 }
@@ -89,7 +84,7 @@ export async function readEmployeesSheet(buffer) {
     const key = HEADER_KEY.get(norm(raw(cell.value)));
     if (key && !(key in cols)) cols[key] = n;
   });
-  const missing = COLUMNS.filter((c) => !['status', 'graceMin'].includes(c.key) && !(c.key in cols)).map((c) => c.label);
+  const missing = COLUMNS.filter((c) => !['status', 'graceMin', 'workType'].includes(c.key) && !(c.key in cols)).map((c) => c.label);
   if (missing.length) return { error: `أعمدة ناقصة في الملف: ${missing.join('، ')}` };
 
   const rows = [];
@@ -99,13 +94,14 @@ export async function readEmployeesSheet(buffer) {
     if (COLUMNS.every((c) => text(get(c.key)) === '')) return;
     const statusRaw = text(get('status'));
     const graceRaw = text(get('graceMin'));
+    const typeRaw = text(get('workType'));
     rows.push({
       line: rowNumber,
       body: {
         code: text(get('code')), name: text(get('name')), nationalId: text(get('nationalId')), job: text(get('job')),
         hireDate: toDate(get('hireDate')),
         status: statusRaw ? (STATUS_MAP.get(norm(statusRaw)) ?? statusRaw) : 'ACTIVE',
-        shiftStart: toTime(get('shiftStart')), shiftEnd: toTime(get('shiftEnd')),
+        workMode: typeRaw ? (MODE_MAP.get(norm(typeRaw)) ?? typeRaw) : 0,
         weeklyOff: toDays(get('weeklyOff')),
         graceMin: graceRaw === '' ? 14 : graceRaw,
       },
@@ -119,11 +115,13 @@ export async function readEmployeesSheet(buffer) {
 export async function importEmployees(buffer) {
   const parsed = await readEmployeesSheet(buffer);
   if (parsed.error) return parsed;
+  const shifts = await getShifts();
   const failed = [];
   let created = 0;
   const seen = new Set();
   for (const { line, body } of parsed.rows) {
-    const { errors, values } = validateEmployee(body);
+    const shift = shifts[typeOfMode(body.workMode)];
+    const { errors, values } = validateEmployee({ ...body, shiftStart: shift.start, shiftEnd: shift.end });
     if (!Object.keys(errors).length && (seen.has(values.code) || seen.has(`n${values.nid}`))) {
       errors.code = 'مكرر داخل الملف';
     }

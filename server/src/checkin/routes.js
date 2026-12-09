@@ -8,6 +8,7 @@ import { sendOtp } from './mailer.js';
 import { localParts, localStamp, now, windows } from './slots.js';
 import { postEmployeeDay } from '../online-posting.js';
 import { dayPunches, findByEmail, recordPunch, suggestEmails } from './store.js';
+import { shiftOfEmployee } from '../work-shifts.js';
 
 // separate secret so a check-in token can never be used as an ERP session
 const SECRET = (process.env.CHECKIN_JWT_SECRET || process.env.SESSION_SECRET || 'dev-secret') + ':checkin';
@@ -120,32 +121,34 @@ router.post('/verify-otp', wrap(async (req, res) => {
   res.json({ token: sign(emp, email), email });
 }));
 
-// What the employee can do right now (the server clock decides, never the client)
+// What the employee can do right now (the server clock decides, never the client).
+// The windows are those of the employee's work type (on-site / online, EMPLOYEES.WORK_MODE), set on the shifts screen.
 async function buildState(user) {
   const { date, time, minutes } = localParts();
-  const punch = await dayPunches(user.empId, date);
-  const w = windows(minutes);
+  const [punch, shift] = await Promise.all([dayPunches(user.empId, date), shiftOfEmployee(user.empId)]);
+  const w = windows(shift, minutes);
 
   let inNote = '';
   if (punch.in) inNote = 'Check-in recorded for today.';
   else if (!w.checkIn) {
     inNote =
-      minutes < 6 * 60 ? 'Check-in opens at 6:00 AM.'
-      : minutes >= 14 * 60 ? 'Attendance is closed for today (6:00 AM - 2:00 PM).'
-      : 'Check-in is closed after 1:00 PM.';
+      w.beforeIn ? `Check-in opens at ${shift.inFrom}.`
+      : w.dayClosed ? `Attendance is closed for today (${shift.inFrom} - ${shift.outTo}).`
+      : `Check-in is closed after ${shift.inTo}.`;
   }
 
   let outNote = '';
   if (punch.out) outNote = 'Check-out recorded for today.';
   else if (OPEN_CHECKOUT) outNote = '';
-  else if (minutes >= 14 * 60) outNote = 'Check-out is closed for today.';
+  else if (w.dayClosed) outNote = 'Check-out is closed for today.';
   else if (!punch.in) outNote = 'Check in first.';
-  else if (!w.checkOut) outNote = 'Check-out opens at 1:00 PM.';
+  else if (!w.checkOut) outNote = `Check-out opens at ${shift.outFrom}.`;
 
   return {
     email: user.email,
     date,
     time,
+    shift: { type: shift.type, start: shift.start, end: shift.end, inFrom: shift.inFrom, inTo: shift.inTo, outFrom: shift.outFrom, outTo: shift.outTo },
     checkIn: { enabled: w.checkIn && !punch.in, done: !!punch.in, at: punch.in, note: inNote },
     checkOut: { enabled: !punch.out && (OPEN_CHECKOUT || (w.checkOut && !!punch.in)), done: !!punch.out, at: punch.out, note: outNote },
   };

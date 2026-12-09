@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Loading from '../Loading.jsx';
-import { api, getOptions, STATUS_TONE } from '../api.js';
-import { Alert, Badge, Empty, Field, Icon, PageHeader, Spinner, WeekdayPicker, notify } from '../components/ui.jsx';
+import { api, getOptions, getShifts, STATUS_TONE } from '../api.js';
+import { Alert, Badge, Empty, Field, Icon, PageHeader, Spinner, WeekdayPicker, WorkTypePicker, notify } from '../components/ui.jsx';
 
 const filled = (v) => v != null && v !== '';
 
@@ -23,6 +23,7 @@ export default function EmployeeDetails() {
   const [form, setForm] = useState(null);
   const [orig, setOrig] = useState(null);
   const [opts, setOpts] = useState(null);
+  const [shifts, setShifts] = useState(null);
   const [errors, setErrors] = useState({});
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -37,6 +38,7 @@ export default function EmployeeDetails() {
         setOpts(o);
       })
       .catch((e) => (e.message === 'الموظف غير موجود' ? setMissing(true) : setMsg(e.message)));
+    getShifts().then(setShifts).catch(() => {});
   }, [code]);
 
   if (missing) return <Empty icon="users" title="الموظف غير موجود"><Link to="/employees">العودة لقائمة الموظفين</Link></Empty>;
@@ -91,16 +93,6 @@ export default function EmployeeDetails() {
           {filled(form.mobile1) && <Field label="موبايل 1" error={errors.mobile1}><input value={form.mobile1} onChange={set('mobile1')} dir="ltr" inputMode="tel" /></Field>}
           {filled(form.mobile2) && <Field label="موبايل 2" error={errors.mobile2}><input value={form.mobile2} onChange={set('mobile2')} dir="ltr" inputMode="tel" /></Field>}
           <Field label="البريد الإلكتروني" error={errors.email}><input value={form.email} onChange={set('email')} dir="ltr" inputMode="email" /></Field>
-          <Field label="نوع الدوام" error={errors.workMode}>
-            <div role="radiogroup" aria-label="نوع الدوام" style={{ display: 'flex', gap: 20, alignItems: 'center', minHeight: 40 }}>
-              {[{ v: 0, label: 'حضوري' }, { v: 1, label: 'أونلاين' }].map((o) => (
-                <label key={o.v} style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
-                  <input type="radio" name="workMode" checked={Number(form.workMode) === o.v} onChange={() => setVal('workMode')(o.v)} style={{ width: 'auto' }} />
-                  {o.label}
-                </label>
-              ))}
-            </div>
-          </Field>
           <Field label="الحالة" error={errors.status}>
             <select value={form.status} onChange={set('status')}>
               {SAVE_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -116,8 +108,11 @@ export default function EmployeeDetails() {
       <section className="card">
         <div className="card-title"><Icon name="clock" />الدوام والإجازات</div>
         <div className="grid">
-          <Field label="بداية الدوام" error={errors.shift}><input type="time" value={form.shiftStart ?? ''} onChange={set('shiftStart')} /></Field>
-          <Field label="نهاية الدوام"><input type="time" value={form.shiftEnd ?? ''} onChange={set('shiftEnd')} /></Field>
+          <div className="field span-all">
+            <span className="field-label">نوع الدوام <span className="muted">(المواعيد من شاشة مواعيد الورديات{orig.shiftStart ? ` — الدوام الحالي ${orig.shiftStart} - ${orig.shiftEnd}` : ''})</span></span>
+            <WorkTypePicker value={form.workMode} shifts={shifts} onChange={setVal('workMode')} />
+            {errors.workMode && <small className="err">{errors.workMode}</small>}
+          </div>
           <Field label="السماحية بالدقائق" error={errors.graceMin} hint="من 0 إلى 60 دقيقة"><input type="number" min="0" max="60" value={form.graceMin} onChange={set('graceMin')} /></Field>
           <div className="field span-all">
             <span className="field-label">الإجازة الأسبوعية <span className="muted">(يمكن اختيار أكثر من يوم)</span></span>
@@ -125,7 +120,7 @@ export default function EmployeeDetails() {
             {errors.weeklyOff && <small className="err">{errors.weeklyOff}</small>}
           </div>
         </div>
-        <p className="muted-note">تغيير الدوام يسري من اليوم، ويُحفظ الدوام السابق كما هو للفترات الماضية. أعد ترحيل المواعيد الفعلية بعد أي تعديل.</p>
+        <p className="muted-note">تغيير نوع الدوام يسري من اليوم، ويُحفظ الدوام السابق كما هو للفترات الماضية. أعد ترحيل المواعيد الفعلية بعد أي تعديل.</p>
       </section>
 
       {filled(form.notes) && (

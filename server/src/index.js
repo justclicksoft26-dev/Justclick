@@ -8,11 +8,12 @@ import { getActualTimes, getDefaults, getLookups, getPostedRange, postActualTime
 import { getDashboard } from './dashboard.js';
 import checkinRouter from './checkin/routes.js';
 import { startOnlineSweep } from './online-posting.js';
+import { WORK_TYPES, employeesOfType, getShifts, saveShift, typeOfMode, validateShift } from './work-shifts.js';
 import { LOOKUP_TYPES, allOptions, createValue, deleteValue, Duplicate, listTypes, listValues, typeById, updateValue, validateLookup } from './lookups.js';
 import { importEmployees, templateBuffer } from './import-employees.js';
 import { currentUser, login, requireAdmin, requireAuth } from './auth.js';
 import { query } from './db.js';
-import { Conflict, countPunches, createEmployee, deleteEmployee, getEmployee, loadEmployees, nextEmployeeCode, updateEmployee, publicEmployee, storePunches } from './erp.js';
+import { Conflict, applyShift, countPunches, createEmployee, deleteEmployee, getEmployee, loadEmployees, nextEmployeeCode, updateEmployee, publicEmployee, storePunches } from './erp.js';
 import { deleteHoliday, getHoliday, listHolidays, saveHoliday, validateHoliday } from './holidays.js';
 
 const app = express();
@@ -75,13 +76,19 @@ const inScope = async (req, code) => req.branch == null
   || (await query('SELECT 1 FROM EMPLOYEES WHERE EMP_ID = :id AND BRANCH_ID = :b', { id: Number(code), b: req.branch })).rows.length > 0;
 
 // ---------- employees (ERP: EMPLOYEES, SHIFT_EMP/SHIFT_SETUP, OFFCIAL_HOLIDAY_*) ----------
+// The shift times of an employee come from their work type (shifts screen), never typed per employee.
+async function fillShift(body) {
+  const s = (await getShifts())[typeOfMode(body.workMode)];
+  return { ...body, shiftStart: s.start, shiftEnd: s.end };
+}
+
 app.get('/api/employees', wrap(async (req, res) => {
   const today = localToday();
   res.json((await loadEmployees({ from: today, to: today, today, branch: req.branch })).map(publicEmployee));
 }));
 
 app.post('/api/employees', wrap(async (req, res) => {
-  const { errors, values } = validateEmployee(req.body, undefined, { autoCode: true });
+  const { errors, values } = validateEmployee(await fillShift(req.body), undefined, { autoCode: true });
   if (Object.keys(errors).length) return res.status(400).json({ errors });
   if (req.branch != null) values.branchId = req.branch;
   try {
@@ -118,7 +125,7 @@ app.get('/api/employees/:code(\\d+)', wrap(async (req, res) => {
 
 app.put('/api/employees/:code(\\d+)', wrap(async (req, res) => {
   if (!(await inScope(req, req.params.code))) return res.status(404).json({ message: 'الموظف غير موجود' });
-  const { errors, values } = validateEmployeeUpdate(req.body, LOOKUP_TYPES.map((t) => t.field));
+  const { errors, values } = validateEmployeeUpdate(await fillShift(req.body), LOOKUP_TYPES.map((t) => t.field));
   if (Object.keys(errors).length) return res.status(400).json({ errors });
   if (req.branch != null) values.branchId = req.branch;
   try {
@@ -140,6 +147,21 @@ app.delete('/api/employees/:code', wrap(async (req, res) => {
     return res.status(409).json({ message: `لا يمكن حذف الموظف لوجود بيانات مرتبطة به في النظام (${r.blocked.join('، ')})` });
   }
   res.json({ ok: true });
+}));
+
+// ---------- shifts screen (on-site / online times, ATTM_WORK_SHIFT) ----------
+// Any user can read them (the employee screens show the times); only the admin changes them.
+app.get('/api/shifts', wrap(async (_req, res) => res.json(await getShifts())));
+
+app.put('/api/shifts/:type', requireAdmin, wrap(async (req, res) => {
+  const { type } = req.params;
+  if (!Object.hasOwn(WORK_TYPES, type)) return res.status(404).json({ message: 'نوع الدوام غير موجود' });
+  const { errors, values } = validateShift(req.body);
+  if (Object.keys(errors).length) return res.status(400).json({ errors });
+  const shift = await saveShift(type, values);
+  // the ERP shift of every employee of this type follows the new start/end from today (lateness is posted from it)
+  const switched = await applyShift(await employeesOfType(type), shift.start, shift.end);
+  res.json({ shift, switched });
 }));
 
 // ---------- lookups / coding screens (ERP: LOOK_UP) ----------

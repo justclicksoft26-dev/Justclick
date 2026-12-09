@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { WEEK_DAYS, norm } from '../api.js';
+import { WEEK_DAYS, WORK_TYPE_OPTIONS, norm } from '../api.js';
 
 // ---------- icons (24x24 stroke icons) ----------
 const PATHS = {
@@ -180,6 +180,25 @@ export function WeekdayPicker({ value, onChange }) {
           {d.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** On-site / online (value 0 / 1): one of the two, with the shift times of each (shifts = GET /api/shifts). */
+export function WorkTypePicker({ value, onChange, shifts }) {
+  return (
+    <div className="chips" role="radiogroup" aria-label="نوع الدوام">
+      {WORK_TYPE_OPTIONS.map((o) => {
+        const s = shifts?.[o.type];
+        const on = Number(value) === o.value;
+        return (
+          <button key={o.value} type="button" role="radio" aria-checked={on} className={`chip check${on ? ' on' : ''}`} onClick={() => onChange(o.value)}>
+            <span className="box" aria-hidden="true">{on ? '✓' : ''}</span>
+            {o.label}
+            {s && <span className="chip-sub" dir="ltr">{s.start} - {s.end}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }

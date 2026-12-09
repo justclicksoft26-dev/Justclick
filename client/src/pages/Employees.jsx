@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Loading from '../Loading.jsx';
 import { Link } from 'react-router-dom';
-import { api, getOptions, today, dayLabel, norm, STATUS_OPTIONS, STATUS_TONE } from '../api.js';
-import { Badge, Empty, Field, Icon, Modal, PageHeader, Spinner, Stat, WeekdayPicker, notify, useConfirm } from '../components/ui.jsx';
+import { api, getOptions, getShifts, today, dayLabel, norm, STATUS_OPTIONS, STATUS_TONE, WORK_TYPE_TONE } from '../api.js';
+import { Badge, Empty, Field, Icon, Modal, PageHeader, Spinner, Stat, WeekdayPicker, WorkTypePicker, notify, useConfirm } from '../components/ui.jsx';
 
 const empty = () => ({
   code: '', name: '', nationalId: '', jobId: '', deptId: '', branchId: '', hireDate: today(), status: 'ACTIVE',
-  shiftStart: '06:00', shiftEnd: '13:30', weeklyOff: [5], graceMin: 14,
+  workMode: 0, weeklyOff: [5], graceMin: 14,
 });
 
 function EmployeeForm({ onClose, onSaved }) {
@@ -17,10 +17,12 @@ function EmployeeForm({ onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [opts, setOpts] = useState({ jobs: [], depts: [], branches: [] });
+  const [shifts, setShifts] = useState(null);
 
   useEffect(() => {
     api('/api/employees/next-code').then((r) => setNextCode(r.code)).catch(() => {});
     getOptions().then(setOpts).catch(() => {});
+    getShifts().then(setShifts).catch(() => {});
   }, []);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -104,12 +106,11 @@ function EmployeeForm({ onClose, onSaved }) {
 
         <div className="form-section">الدوام والإجازات</div>
         <div className="grid">
-          <Field label="بداية الدوام" error={errors.shift}>
-            <input type="time" value={form.shiftStart} onChange={set('shiftStart')} />
-          </Field>
-          <Field label="نهاية الدوام">
-            <input type="time" value={form.shiftEnd} onChange={set('shiftEnd')} />
-          </Field>
+          <div className="field span-all">
+            <span className="field-label">نوع الدوام <span className="muted">(المواعيد من شاشة مواعيد الورديات)</span></span>
+            <WorkTypePicker value={form.workMode} shifts={shifts} onChange={(v) => setForm({ ...form, workMode: v })} />
+            {errors.workMode && <small className="err">{errors.workMode}</small>}
+          </div>
           <Field label="السماحية بالدقائق" error={errors.graceMin} hint="من 0 إلى 60 دقيقة">
             <input type="number" min="0" max="60" value={form.graceMin} onChange={set('graceMin')} />
           </Field>
@@ -198,7 +199,7 @@ export default function Employees() {
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>الكود</th><th>الاسم</th><th>الفرع</th><th>الإدارة</th><th>الوظيفة</th><th>الهوية</th><th>الحالة</th><th className="col-opt">الدوام</th><th className="col-opt">الإجازة الأسبوعية</th><th /></tr>
+                <tr><th>الكود</th><th>الاسم</th><th>الفرع</th><th>الإدارة</th><th>الوظيفة</th><th>الهوية</th><th>الحالة</th><th>نوع الدوام</th><th className="col-opt">الدوام</th><th className="col-opt">الإجازة الأسبوعية</th><th /></tr>
               </thead>
               <tbody>
                 {shown.map((e) => (
@@ -210,6 +211,7 @@ export default function Employees() {
                     <td>{e.job || '-'}</td>
                     <td className="mono">{e.nationalId || '-'}</td>
                     <td><Badge tone={STATUS_TONE[e.status]}>{e.statusLabel}</Badge></td>
+                    <td><Badge tone={WORK_TYPE_TONE[e.workMode === 1 ? 'ONLINE' : 'ONSITE']}>{e.workMode === 1 ? 'أونلاين' : 'حضوري'}</Badge></td>
                     <td dir="ltr" className="mono col-opt">{e.shiftStart ? `${e.shiftStart} - ${e.shiftEnd}` : '-'}</td>
                     <td className="col-opt">
                       {e.weeklyOff.length

@@ -6,8 +6,11 @@
 // The posting screen stays available for re-posting a period by hand. Switch off with ONLINE_AUTO_POST=false.
 import { postActualTimes } from './posting.js';
 import { localParts } from './checkin/slots.js';
+import { getShifts, toMin } from './work-shifts.js';
 
-export const SWEEP_AT = 14 * 60 + 10; // 14:10, ten minutes after the check-out window closes (14:00)
+// ten minutes after the online check-out window closes (shifts screen; 14:00 by default -> 14:10)
+export const SWEEP_AT = 14 * 60 + 10;
+export const sweepAt = (shift) => (shift?.outTo ? toMin(shift.outTo) + 10 : SWEEP_AT);
 const enabled = process.env.ONLINE_AUTO_POST !== 'false';
 
 const none = { depts: [], jobs: [], emps: [], branches: [] };
@@ -31,7 +34,7 @@ export async function postOnlineDay(date) {
 }
 
 /** True when the daily sweep is due: the clock is past SWEEP_AT and today has not been swept yet. */
-export const sweepDue = (minutes, date, lastSweep) => minutes >= SWEEP_AT && lastSweep !== date;
+export const sweepDue = (minutes, date, lastSweep, at = SWEEP_AT) => minutes >= at && lastSweep !== date;
 
 let timer;
 
@@ -41,9 +44,10 @@ export function startOnlineSweep() {
   let running = false;
   timer = setInterval(async () => {
     const { minutes, date } = localParts();
-    if (running || !sweepDue(minutes, date, last)) return;
+    if (running) return;
     running = true;
     try {
+      if (!sweepDue(minutes, date, last, sweepAt((await getShifts()).ONLINE))) return;
       await postOnlineDay(date);
       last = date;
     } catch (e) {

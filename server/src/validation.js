@@ -48,6 +48,8 @@ export function validateEmployee(body, today = localToday(), { autoCode = false 
   const end = String(body.shiftEnd ?? '');
   const weeklyOff = Array.isArray(body.weeklyOff) ? body.weeklyOff.map(Number) : [];
   const graceRaw = body.graceMin;
+  // 0 = on-site, 1 = online; the shift times come from the type (shifts screen), filled in by the route
+  const workMode = body.workMode == null || body.workMode === '' ? 0 : Number(body.workMode);
 
   if (!(autoCode && code === '') && !/^\d{1,9}$/.test(code)) errors.code = 'يجب أن يكون كود الموظف أرقامًا (نفس كود جهاز البصمة)';
   if (!name || !/[؀-ۿ]/.test(name)) errors.name = 'يجب ادخال الاسم العربي';
@@ -58,8 +60,9 @@ export function validateEmployee(body, today = localToday(), { autoCode = false 
   if (!job && jobId == null) errors.job = 'الوظيفة مطلوبة';
   if (!isValidDate(hireDate) || hireDate > today) errors.hireDate = 'تاريخ التعيين لا يكون في المستقبل';
   if (!SAVEABLE_STATUSES.includes(status)) errors.status = 'الحالة غير صحيحة';
+  if (workMode !== 0 && workMode !== 1) errors.workMode = 'اختر حضوري أو أونلاين';
   if (!TIME_RE.test(start) || !TIME_RE.test(end) || toMinutes(end) <= toMinutes(start)) {
-    errors.shift = 'يجب أن تكون نهاية الدوام بعد بدايته';
+    errors.workMode = 'مواعيد هذا النوع غير صحيحة في شاشة مواعيد الورديات';
   }
   if (!weeklyOff.length || weeklyOff.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
     errors.weeklyOff = 'اختر يوم إجازة واحدًا على الأقل';
@@ -69,7 +72,7 @@ export function validateEmployee(body, today = localToday(), { autoCode = false 
 
   return {
     errors,
-    values: { code, name, nid, job, jobId, deptId, branchId, hireDate, status, start, end, weeklyOff: [...new Set(weeklyOff)].sort(), grace },
+    values: { code, name, nid, job, jobId, deptId, branchId, hireDate, status, start, end, weeklyOff: [...new Set(weeklyOff)].sort(), grace, workMode },
   };
 }
 

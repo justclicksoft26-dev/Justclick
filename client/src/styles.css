@@ -376,3 +376,9 @@ td.wrap { white-space: normal; min-width: 130px; }
   tr { break-inside: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* work type picker (on-site / online): chips that read as check boxes */
+.chip.check { display: inline-flex; align-items: center; gap: 8px; }
+.chip.check .box { width: 16px; height: 16px; border: 1.5px solid var(--line-strong); border-radius: 4px; display: inline-grid; place-items: center; font-size: 12px; line-height: 1; background: #fff; color: var(--primary); }
+.chip.check.on .box { border-color: #fff; }
+.chip-sub { font-weight: 500; font-size: 12px; opacity: .8; font-family: ui-monospace, monospace; }

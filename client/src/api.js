@@ -76,3 +76,12 @@ export const getOptions = (force = false) => {
   return optionsCache;
 };
 export const resetOptions = () => { optionsCache = null; };
+
+// Work types (EMPLOYEES.WORK_MODE: 0 on-site, 1 online) and their shift times, from the shifts screen.
+export const WORK_TYPE_OPTIONS = [{ value: 0, type: 'ONSITE', label: 'حضوري' }, { value: 1, type: 'ONLINE', label: 'أونلاين' }];
+export const WORK_TYPE_TONE = { ONSITE: 'info', ONLINE: 'success' };
+let shiftsCache;
+export const getShifts = (force = false) => {
+  if (!shiftsCache || force) shiftsCache = api('/api/shifts').catch((e) => { shiftsCache = null; throw e; });
+  return shiftsCache;
+};

@@ -1,13 +1,8 @@
 export const TIMEZONE = process.env.CHECKIN_TZ || 'Asia/Riyadh';
 
-const m = (h, min = 0) => h * 60 + min;
-
-// Times are local (TIMEZONE), as [start, end) in minutes since midnight.
-// Working window: 06:00 - 14:00. Outside it both buttons are closed.
-// Check-in  : open 06:00 - 13:00
-// Check-out : open 13:00 - 14:00
-export const CHECK_IN_CLOSED = [[m(0), m(6, 0)], [m(13), m(24)]];
-export const CHECK_OUT_CLOSED = [[m(0), m(13, 0)], [m(14), m(24)]];
+// The check-in / check-out windows come from the employee's shift (work-shifts.js: inFrom-inTo, outFrom-outTo),
+// local times (TIMEZONE) as [from, to) in minutes since midnight. Outside them the buttons are closed.
+const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 export function now() {
   return new Date();
@@ -40,11 +35,12 @@ export function localStamp(d = now()) {
   return `${p.year}-${p.month}-${p.day} ${String(Number(p.hour) % 24).padStart(2, '0')}:${p.minute}:${p.second}`;
 }
 
-const inRanges = (min, ranges) => ranges.some(([a, b]) => min >= a && min < b);
-
-export function windows(minutes = localParts().minutes) {
+/** Which buttons are open at `minutes` for this shift. */
+export function windows(shift, minutes = localParts().minutes) {
   return {
-    checkIn: !inRanges(minutes, CHECK_IN_CLOSED),
-    checkOut: !inRanges(minutes, CHECK_OUT_CLOSED),
+    checkIn: minutes >= toMin(shift.inFrom) && minutes < toMin(shift.inTo),
+    checkOut: minutes >= toMin(shift.outFrom) && minutes < toMin(shift.outTo),
+    beforeIn: minutes < toMin(shift.inFrom),
+    dayClosed: minutes >= toMin(shift.outTo),
   };
 }

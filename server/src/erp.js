@@ -27,7 +27,7 @@ export async function loadEmployees({ empId = null, from, to, today, branch = nu
     `SELECT e.EMP_ID, e.EMP_NAME_AR, TRIM(e.ID_NO) ID_NO, TRIM(j.LOOK_UP_NAME_AR) JOB,
             ${ymd('e.HIRE_DATE')} HIRE_DATE, ${ymd('e.END_SERVICE_DATE')} END_DATE,
             e.EMP_ACTIVE, e.END_SERVICE_FLG, NVL(g.GRACE_MIN, 0) GRACE_MIN,
-            e.BRANCH_ID, TRIM(br.BRANCH_NAME_AR) BRANCH, TRIM(d.LOOK_UP_NAME_AR) DEPT
+            e.BRANCH_ID, TRIM(br.BRANCH_NAME_AR) BRANCH, TRIM(d.LOOK_UP_NAME_AR) DEPT, NVL(e.WORK_MODE, 0) WM
        FROM EMPLOYEES e
        LEFT JOIN LOOK_UP j ON j.PARENT_ID = 12 AND j.LOOK_UP_ID = e.JOB_CODE
        LEFT JOIN LOOK_UP d ON d.PARENT_ID = 8 AND d.LOOK_UP_ID = e.DEPT_CODE
@@ -81,7 +81,7 @@ export async function loadEmployees({ empId = null, from, to, today, branch = nu
     const current = empShifts.find((s) => s.from <= today && today <= s.to) ?? empShifts.at(-1);
     return {
       code: String(r.EMP_ID), name: r.EMP_NAME_AR?.trim() ?? '', nationalId: r.ID_NO ?? '', job: r.JOB ?? '', dept: r.DEPT ?? '', branchId: r.BRANCH_ID, branch: r.BRANCH ?? '',
-      hireDate: r.HIRE_DATE, endDate: r.END_DATE, status, statusLabel: STATUSES[status],
+      workMode: r.WM === 1 ? 1 : 0, hireDate: r.HIRE_DATE, endDate: r.END_DATE, status, statusLabel: STATUSES[status],
       graceMin: r.GRACE_MIN,
       shiftStart: current?.startText ?? null, shiftEnd: current?.endText ?? null,
       weeklyOff: [...new Set(empHol.filter((h) => !h.DF).map((h) => fromDayInWeek(h.DAY_IN_WEEK)))].sort(),
@@ -285,13 +285,13 @@ export async function createEmployee(v) {
 
     await exec(
       `INSERT INTO EMPLOYEES (EMP_ID, EMP_NAME_AR, ID_NO, JOB_CODE, DEPT_CODE, HIRE_DATE, EMP_ACTIVE, END_SERVICE_FLG, END_SERVICE_DATE,
-                              COMPANY_CODE, FISCAL_YEAR, BRANCH_ID)
+                              COMPANY_CODE, FISCAL_YEAR, BRANCH_ID, WORK_MODE)
        VALUES (:id, :name, :nid, :job, :dept, TO_DATE(:hd,'YYYY-MM-DD'), :active, :ended, ${v.status === 'RESIGNED' ? 'TRUNC(SYSDATE)' : 'NULL'},
-               :c, :f, :b)`,
+               :c, :f, :b, :wm)`,
       {
         id, name: v.name, nid: v.nid, job, dept: v.deptId ?? null, hd: v.hireDate,
         active: v.status === 'SUSPENDED' ? 'N' : 'Y', ended: v.status === 'RESIGNED' ? 'Y' : 'N',
-        c: meta.C ?? null, f: meta.F ?? null, b: branch,
+        c: meta.C ?? null, f: meta.F ?? null, b: branch, wm: v.workMode,
       },
     );
 
@@ -358,6 +358,57 @@ export async function getEmployee(code) {
   };
 }
 
+/**
+ * Puts the employee on the start-end shift from today. History is kept: a change closes the current assignment
+ * yesterday and opens a new one today (an assignment that starts today or later is just switched).
+ * Returns true when something changed.
+ */
+async function setCurrentShift(exec, id, start, end, today) {
+  const cur = (await exec(
+    `SELECT se.SHIFT_EMP_SQ SQ, ${ymd('se.SHIFT_DATE_FROM')} F, ${ymd('se.SHIFT_DATE_TO')} T,
+            ${hhmm('s.SHIFT_FROM')} A, ${hhmm('s.SHIFT_TO')} B
+       FROM SHIFT_EMP se JOIN SHIFT_SETUP s ON s.SHIFT_ID = se.SHIFT_ID
+      WHERE se.EMP_ID = :id ORDER BY se.SHIFT_DATE_FROM DESC`,
+    { id },
+  )).rows;
+  const live = cur.find((s) => s.F <= today && today <= s.T) ?? cur[0];
+  if (live && live.A === start && live.B === end) return false;
+  const shift = await ensureShift(exec, start, end);
+  if (!live) {
+    await exec(
+      `INSERT INTO SHIFT_EMP (SHIFT_EMP_SQ, SHIFT_ID, EMP_ID, SHIFT_DATE_FROM, SHIFT_DATE_TO)
+       VALUES (SHIFT_EMP_SEQ.NEXTVAL, :s, :id, NVL((SELECT HIRE_DATE FROM EMPLOYEES WHERE EMP_ID = :id), TO_DATE(:d,'YYYY-MM-DD')), DATE '2099-12-31')`,
+      { s: shift, id, d: today },
+    );
+  } else if (live.F >= today) {
+    await exec('UPDATE SHIFT_EMP SET SHIFT_ID = :s WHERE SHIFT_EMP_SQ = :sq', { s: shift, sq: live.SQ });
+  } else {
+    const to = live.T >= today ? live.T : '2099-12-31';
+    await exec(
+      `UPDATE SHIFT_EMP SET SHIFT_DATE_TO = TO_DATE(:d,'YYYY-MM-DD') - 1
+        WHERE SHIFT_EMP_SQ = :sq AND SHIFT_DATE_TO >= TO_DATE(:d,'YYYY-MM-DD')`,
+      { d: today, sq: live.SQ },
+    );
+    await exec(
+      `INSERT INTO SHIFT_EMP (SHIFT_EMP_SQ, SHIFT_ID, EMP_ID, SHIFT_DATE_FROM, SHIFT_DATE_TO)
+       VALUES (SHIFT_EMP_SEQ.NEXTVAL, :s, :id, TO_DATE(:f,'YYYY-MM-DD'), TO_DATE(:t,'YYYY-MM-DD'))`,
+      { s: shift, id, f: today, t: to },
+    );
+  }
+  return true;
+}
+
+/** Shifts screen: puts these employees (EMP_IDs) on the start-end shift from today. Returns how many changed. */
+export async function applyShift(ids, start, end) {
+  if (!ids.length) return 0;
+  const today = localToday();
+  return withTransaction(async ({ exec }) => {
+    let changed = 0;
+    for (const id of ids) if (await setCurrentShift(exec, Number(id), start, end, today)) changed++;
+    return changed;
+  });
+}
+
 /** Saves the details screen: EMPLOYEES row, current shift, weekly off and grace in one transaction. */
 export async function updateEmployee(code, v) {
   const id = Number(code);
@@ -400,39 +451,7 @@ export async function updateEmployee(code, v) {
       binds,
     );
 
-    // shift: history is kept — a change closes the current assignment yesterday and opens a new one today
-    const cur = (await exec(
-      `SELECT se.SHIFT_EMP_SQ SQ, ${ymd('se.SHIFT_DATE_FROM')} F, ${ymd('se.SHIFT_DATE_TO')} T,
-              ${hhmm('s.SHIFT_FROM')} A, ${hhmm('s.SHIFT_TO')} B
-         FROM SHIFT_EMP se JOIN SHIFT_SETUP s ON s.SHIFT_ID = se.SHIFT_ID
-        WHERE se.EMP_ID = :id ORDER BY se.SHIFT_DATE_FROM DESC`,
-      { id },
-    )).rows;
-    const live = cur.find((s) => s.F <= today && today <= s.T) ?? cur[0];
-    if (!live || live.A !== v.start || live.B !== v.end) {
-      const shift = await ensureShift(exec, v.start, v.end);
-      if (!live) {
-        await exec(
-          `INSERT INTO SHIFT_EMP (SHIFT_EMP_SQ, SHIFT_ID, EMP_ID, SHIFT_DATE_FROM, SHIFT_DATE_TO)
-           VALUES (SHIFT_EMP_SEQ.NEXTVAL, :s, :id, TO_DATE(:hd,'YYYY-MM-DD'), DATE '2099-12-31')`,
-          { s: shift, id, hd: v.hireDate },
-        );
-      } else if (live.F >= today) {
-        await exec('UPDATE SHIFT_EMP SET SHIFT_ID = :s WHERE SHIFT_EMP_SQ = :sq', { s: shift, sq: live.SQ });
-      } else {
-        const to = live.T >= today ? live.T : '2099-12-31';
-        await exec(
-          `UPDATE SHIFT_EMP SET SHIFT_DATE_TO = TO_DATE(:d,'YYYY-MM-DD') - 1
-            WHERE SHIFT_EMP_SQ = :sq AND SHIFT_DATE_TO >= TO_DATE(:d,'YYYY-MM-DD')`,
-          { d: today, sq: live.SQ },
-        );
-        await exec(
-          `INSERT INTO SHIFT_EMP (SHIFT_EMP_SQ, SHIFT_ID, EMP_ID, SHIFT_DATE_FROM, SHIFT_DATE_TO)
-           VALUES (SHIFT_EMP_SEQ.NEXTVAL, :s, :id, TO_DATE(:f,'YYYY-MM-DD'), TO_DATE(:t,'YYYY-MM-DD'))`,
-          { s: shift, id, f: today, t: to },
-        );
-      }
-    }
+    await setCurrentShift(exec, id, v.start, v.end, today);
 
     await setWeeklyOff(exec, id, v.weeklyOff, meta);
     await exec(

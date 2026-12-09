@@ -1,4 +1,5 @@
 import { query, getPool } from './db.js';
+import { ensureShiftTable } from './work-shifts.js';
 
 // The module now works on the ERP tables (EMPLOYEES, SHIFT_*, OFFCIAL_HOLIDAY_*, EMP_VACATION, ATT_EMP).
 // The ERP has no "late grace minutes" concept, so that single setting lives in its own small table.
@@ -40,4 +41,6 @@ if (hasWorkMode) {
   await query('ALTER TABLE EMPLOYEES ADD CONSTRAINT EMP_WORK_MODE_CK CHECK (WORK_MODE IN (0,1))');
   console.log('EMPLOYEES.WORK_MODE: added');
 }
+// ATTM_WORK_SHIFT: shift times of each work type (shifts screen)
+console.log(`ATTM_WORK_SHIFT: ${(await ensureShiftTable()) ? 'created' : 'already exists'}`);
 await (await getPool()).close(0);
