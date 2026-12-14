@@ -5,10 +5,10 @@ import crypto from 'node:crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { sendOtp } from './mailer.js';
-import { localParts, localStamp, now, windows } from './slots.js';
+import { localParts, localStamp, now } from './slots.js';
 import { postEmployeeDay } from '../online-posting.js';
-import { dayPunches, findByEmail, recordPunch, suggestEmails } from './store.js';
-import { shiftOfEmployee } from '../work-shifts.js';
+import { dayPunches, findByEmail, isInactiveEmail, recordPunch, suggestEmails } from './store.js';
+import { shiftOfEmployee, toMin } from '../work-shifts.js';
 
 // separate secret so a check-in token can never be used as an ERP session
 const SECRET = (process.env.CHECKIN_JWT_SECRET || process.env.SESSION_SECRET || 'dev-secret') + ':checkin';
@@ -67,13 +67,11 @@ async function registered(req, res, email) {
   }
   const emp = await findByEmail(email);
   if (!emp) {
-    const suggestions = await suggestEmails(email);
-    res.status(404).json({
-      error: suggestions.length
-        ? 'This email is not registered. Did you mean one of the emails below?'
-        : 'This email is not registered. Check the spelling or ask HR to add it to your record.',
-      suggestions,
-    });
+    if (await isInactiveEmail(email)) {
+      res.status(403).json({ error: 'لا يمكن تسجيل الحضور، حالة الموظف غير نشط' });
+      return null;
+    }
+    res.status(404).json({ error: 'البريد الإلكتروني غير مسجل لأي موظف', suggestions: await suggestEmails(email) });
     return null;
   }
   return emp;
@@ -122,35 +120,31 @@ router.post('/verify-otp', wrap(async (req, res) => {
 }));
 
 // What the employee can do right now (the server clock decides, never the client).
-// The windows are those of the employee's work type (on-site / online, EMPLOYEES.WORK_MODE), set on the shifts screen.
+// The opening times are those of the employee's work type (on-site / online, EMPLOYEES.WORK_MODE), set on the shifts screen.
 async function buildState(user) {
   const { date, time, minutes } = localParts();
   const [punch, shift] = await Promise.all([dayPunches(user.empId, date), shiftOfEmployee(user.empId)]);
-  const w = windows(shift, minutes);
+
+  const inOpen = minutes >= toMin(shift.inFrom);
+  const outOpen = minutes >= toMin(shift.outFrom);
 
   let inNote = '';
   if (punch.in) inNote = 'Check-in recorded for today.';
-  else if (!w.checkIn) {
-    inNote =
-      w.beforeIn ? `Check-in opens at ${shift.inFrom}.`
-      : w.dayClosed ? `Attendance is closed for today (${shift.inFrom} - ${shift.outTo}).`
-      : `Check-in is closed after ${shift.inTo}.`;
-  }
+  else if (!inOpen) inNote = `Check-in opens at ${shift.inFrom}.`;
 
   let outNote = '';
   if (punch.out) outNote = 'Check-out recorded for today.';
   else if (OPEN_CHECKOUT) outNote = '';
-  else if (w.dayClosed) outNote = 'Check-out is closed for today.';
   else if (!punch.in) outNote = 'Check in first.';
-  else if (!w.checkOut) outNote = `Check-out opens at ${shift.outFrom}.`;
+  else if (!outOpen) outNote = `Check-out opens at ${shift.outFrom}.`;
 
   return {
     email: user.email,
     date,
     time,
-    shift: { type: shift.type, start: shift.start, end: shift.end, inFrom: shift.inFrom, inTo: shift.inTo, outFrom: shift.outFrom, outTo: shift.outTo },
-    checkIn: { enabled: w.checkIn && !punch.in, done: !!punch.in, at: punch.in, note: inNote },
-    checkOut: { enabled: !punch.out && (OPEN_CHECKOUT || (w.checkOut && !!punch.in)), done: !!punch.out, at: punch.out, note: outNote },
+    shift: { type: shift.type, start: shift.start, end: shift.end, inFrom: shift.inFrom, outFrom: shift.outFrom },
+    checkIn: { enabled: inOpen && !punch.in, done: !!punch.in, at: punch.in, note: inNote },
+    checkOut: { enabled: !punch.out && (OPEN_CHECKOUT || (outOpen && !!punch.in)), done: !!punch.out, at: punch.out, note: outNote },
   };
 }
 

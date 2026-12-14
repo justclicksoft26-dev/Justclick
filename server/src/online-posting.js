@@ -1,16 +1,16 @@
 // Keeps the actual times (EMP_IO_TIMES) of the web check-in in step with the punches (ATT_EMP) without anyone
 // opening the posting screen:
 //   1. after every web punch the employee's own day is posted at once (reports are current to the minute);
-//   2. once a day, after the check-out window closes, every online employee is posted for that day, which is
+//   2. once a day, after the online shift ends, every online employee is posted for that day, which is
 //      what turns "no punch at all" into an absence row.
 // The posting screen stays available for re-posting a period by hand. Switch off with ONLINE_AUTO_POST=false.
 import { postActualTimes } from './posting.js';
 import { localParts } from './checkin/slots.js';
 import { getShifts, toMin } from './work-shifts.js';
 
-// ten minutes after the online check-out window closes (shifts screen; 14:00 by default -> 14:10)
+// ten minutes after the online shift ends (shifts screen; 14:00 by default -> 14:10)
 export const SWEEP_AT = 14 * 60 + 10;
-export const sweepAt = (shift) => (shift?.outTo ? toMin(shift.outTo) + 10 : SWEEP_AT);
+export const sweepAt = (shift) => (shift?.end ? toMin(shift.end) + 10 : SWEEP_AT);
 const enabled = process.env.ONLINE_AUTO_POST !== 'false';
 
 const none = { depts: [], jobs: [], emps: [], branches: [] };

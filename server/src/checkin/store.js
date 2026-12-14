@@ -20,6 +20,15 @@ async function registeredEmails() {
 
 export const forgetEmails = () => { cache = { at: 0, list: [] }; };
 
+export async function isInactiveEmail(email) {
+  const { rows } = await query(
+    `SELECT COUNT(*) C FROM EMPLOYEES WHERE LOWER(TRIM(E_MAIL)) = :mail
+        AND (NVL(EMP_ACTIVE, 'Y') <> 'Y' OR NVL(END_SERVICE_FLG, 'N') = 'Y')`,
+    { mail: email },
+  );
+  return rows[0].C > 0;
+}
+
 /** The employee that owns this email, or null when it is not registered. */
 export async function findByEmail(email) {
   const hit = (await registeredEmails()).find((r) => r.mail === email);

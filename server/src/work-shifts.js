@@ -1,7 +1,7 @@
 // Shift times of each work type (EMPLOYEES.WORK_MODE: 0 = on-site حضوري, 1 = online أونلاين), set on the shifts screen.
 // Stored in this module's own table ATTM_WORK_SHIFT (one row per work mode). Every employee follows the times of their type:
 //   - start/end become the employee's ERP shift (SHIFT_EMP), which the posting (POST_IO_EMP_PRC) uses for lateness;
-//   - the check-in/check-out windows drive the web check-in page.
+//   - inFrom/outFrom are when the web check-in opens its check-in and check-out buttons.
 import { query } from './db.js';
 
 export const WORK_TYPES = { ONSITE: { mode: 0, name: 'حضوري' }, ONLINE: { mode: 1, name: 'أونلاين' } };
@@ -9,30 +9,26 @@ export const typeOfMode = (mode) => (Number(mode) === 1 ? 'ONLINE' : 'ONSITE');
 
 // Defaults = the times in use before this screen existed.
 export const DEFAULT_SHIFTS = {
-  ONSITE: { start: '06:00', end: '13:30', inFrom: '05:00', inTo: '13:00', outFrom: '13:00', outTo: '14:00' },
-  ONLINE: { start: '07:30', end: '14:00', inFrom: '06:00', inTo: '13:00', outFrom: '13:00', outTo: '14:00' },
+  ONSITE: { start: '06:00', end: '13:30', inFrom: '05:00', outFrom: '13:00' },
+  ONLINE: { start: '07:30', end: '14:00', inFrom: '06:00', outFrom: '13:00' },
 };
 
-const FIELDS = ['start', 'end', 'inFrom', 'inTo', 'outFrom', 'outTo'];
-const COLS = { start: 'SHIFT_START', end: 'SHIFT_END', inFrom: 'IN_FROM', inTo: 'IN_TO', outFrom: 'OUT_FROM', outTo: 'OUT_TO' };
+const FIELDS = ['start', 'end', 'inFrom', 'outFrom'];
+const COLS = { start: 'SHIFT_START', end: 'SHIFT_END', inFrom: 'IN_FROM', outFrom: 'OUT_FROM' };
+const REQUIRED = { start: 'وقت الحضور مطلوب', end: 'وقت الانصراف مطلوب', inFrom: 'إمكانية الحضور مطلوبة', outFrom: 'إمكانية الانصراف مطلوبة' };
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const toMin = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 
-/** { errors, values } for one shift. Times are HH:MM; each window ends after it starts and the start is inside check-in. */
+/** { errors, values } for one shift. All times are required (HH:MM) and the end is after the start. */
 export function validateShift(body) {
   const errors = {};
   const v = {};
   for (const f of FIELDS) {
     v[f] = String(body?.[f] ?? '').trim();
-    if (!TIME_RE.test(v[f])) errors[f] = 'وقت غير صحيح';
+    if (!v[f]) errors[f] = REQUIRED[f];
+    else if (!TIME_RE.test(v[f])) errors[f] = 'وقت غير صحيح';
   }
-  if (Object.keys(errors).length) return { errors, values: v };
-  const m = Object.fromEntries(FIELDS.map((f) => [f, toMin(v[f])]));
-  if (m.end <= m.start) errors.end = 'نهاية الدوام بعد بدايته';
-  if (m.inTo <= m.inFrom) errors.inTo = 'نهاية فترة الحضور بعد بدايتها';
-  if (m.outTo <= m.outFrom) errors.outTo = 'نهاية فترة الانصراف بعد بدايتها';
-  if (m.start < m.inFrom || m.start >= m.inTo) errors.start = 'بداية الدوام داخل فترة تسجيل الحضور';
-  if (m.outFrom < m.inFrom) errors.outFrom = 'الانصراف لا يبدأ قبل الحضور';
+  if (!errors.start && !errors.end && toMin(v.end) <= toMin(v.start)) errors.end = 'وقت الانصراف لازم يكون بعد وقت الحضور';
   return { errors, values: v };
 }
 
@@ -84,10 +80,10 @@ export async function saveShift(type, v) {
   await ensureShiftTable();
   await query(
     `MERGE INTO ATTM_WORK_SHIFT t USING (SELECT :m WORK_MODE FROM DUAL) s ON (t.WORK_MODE = s.WORK_MODE)
-     WHEN MATCHED THEN UPDATE SET SHIFT_START = :s1, SHIFT_END = :s2, IN_FROM = :i1, IN_TO = :i2, OUT_FROM = :o1, OUT_TO = :o2, UPDATED_AT = SYSDATE
+     WHEN MATCHED THEN UPDATE SET SHIFT_START = :s1, SHIFT_END = :s2, IN_FROM = :i1, OUT_FROM = :o1, UPDATED_AT = SYSDATE
      WHEN NOT MATCHED THEN INSERT (WORK_MODE, SHIFT_START, SHIFT_END, IN_FROM, IN_TO, OUT_FROM, OUT_TO)
-                           VALUES (:m, :s1, :s2, :i1, :i2, :o1, :o2)`,
-    { m: WORK_TYPES[type].mode, s1: v.start, s2: v.end, i1: v.inFrom, i2: v.inTo, o1: v.outFrom, o2: v.outTo },
+                           VALUES (:m, :s1, :s2, :i1, '23:59', :o1, '23:59')`,
+    { m: WORK_TYPES[type].mode, s1: v.start, s2: v.end, i1: v.inFrom, o1: v.outFrom },
   );
   forgetShifts();
   return (await getShifts())[type];

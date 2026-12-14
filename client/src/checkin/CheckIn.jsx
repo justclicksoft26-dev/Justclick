@@ -76,7 +76,7 @@ function Login({ onSuccess }) {
         <form onSubmit={sendCode}>
           <label htmlFor="ck-email">Email</label>
           <input id="ck-email" type="email" placeholder="name@horizon.sch.sa" value={email} onChange={(e) => { setEmail(e.target.value); setSuggestions([]); }} autoFocus required />
-          {error && <div className="ck-alert error">{error}</div>}
+          {error && <div className="ck-alert error" dir="auto">{error}</div>}
           {suggestions.length > 0 && (
             <div className="ck-tip" role="note">
               <b>Did you mistype your email?</b> Tap the right one:
@@ -153,7 +153,7 @@ function Today({ onLogout }) {
           {data.shift && (
             <p className="ck-muted">
               {data.shift.type === 'ONLINE' ? 'Online' : 'On-site'} shift {data.shift.start} - {data.shift.end}.
-              Check-in {data.shift.inFrom} - {data.shift.inTo}, check-out {data.shift.outFrom} - {data.shift.outTo}.
+              Check-in from {data.shift.inFrom}, check-out from {data.shift.outFrom}.
             </p>
           )}
         </div>

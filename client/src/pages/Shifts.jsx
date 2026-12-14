@@ -5,8 +5,8 @@ import { Alert, Badge, Field, Icon, PageHeader, Spinner, notify, useConfirm } fr
 
 // Shift times of each work type (on-site / online). Every employee follows the times of their type.
 const TYPES = [
-  { type: 'ONSITE', title: 'الدوام الحضوري', note: 'يُطبَّق على دوام الموظفين الحضوريين في النظام (بصمة الجهاز)، وعلى تسجيلهم من صفحة الحضور الإلكتروني إن استخدموها.' },
-  { type: 'ONLINE', title: 'الدوام الأونلاين', note: 'يُطبَّق على دوام الموظفين الأونلاين في النظام، وعلى صفحة الحضور الإلكتروني: فترات فتح زر الحضور والانصراف. التأخير يُحسب من بداية الدوام عند ترحيل المواعيد الفعلية.' },
+  { type: 'ONSITE', title: 'الدوام الحضوري', note: 'يُطبَّق على دوام الموظفين الحضوريين.' },
+  { type: 'ONLINE', title: 'الدوام الأونلاين', note: 'يُطبَّق على دوام الموظفين الأونلاين.' },
 ];
 
 function ShiftCard({ meta, shift, onSaved }) {
@@ -15,12 +15,19 @@ function ShiftCard({ meta, shift, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [confirm, confirmNode] = useConfirm();
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
-  const changed = ['start', 'end', 'inFrom', 'inTo', 'outFrom', 'outTo'].some((k) => form[k] !== shift[k]);
+  const changed = ['start', 'end', 'inFrom', 'outFrom'].some((k) => form[k] !== shift[k]);
 
   async function save(e) {
     e.preventDefault();
-    const timesChanged = form.start !== shift.start || form.end !== shift.end;
-    if (timesChanged) {
+    const invalid = {};
+    if (!form.start) invalid.start = 'وقت الحضور مطلوب';
+    if (!form.end) invalid.end = 'وقت الانصراف مطلوب';
+    else if (form.start && form.end <= form.start) invalid.end = 'وقت الانصراف لازم يكون بعد وقت الحضور';
+    if (!form.inFrom) invalid.inFrom = 'إمكانية الحضور مطلوبة';
+    if (!form.outFrom) invalid.outFrom = 'إمكانية الانصراف مطلوبة';
+    setErrors(invalid);
+    if (Object.keys(invalid).length) return;
+    if (form.start !== shift.start || form.end !== shift.end) {
       const ok = await confirm({
         title: 'تغيير مواعيد الدوام',
         message: `سيتم تغيير دوام كل موظفي «${shift.name}» إلى ${form.start} - ${form.end} اعتبارًا من اليوم (الدوام السابق يبقى للفترات الماضية). أعد ترحيل المواعيد الفعلية بعد الحفظ.`,
@@ -46,17 +53,13 @@ function ShiftCard({ meta, shift, onSaved }) {
     <form className="card" onSubmit={save} noValidate>
       <div className="card-title"><Icon name="clock" />{meta.title} <Badge tone={WORK_TYPE_TONE[meta.type]}>{shift.name}</Badge></div>
       <p className="card-sub">{meta.note}</p>
-      <div className="form-section">مواعيد الدوام (يُحسب التأخير من البداية)</div>
-      <div className="grid">
-        <Field label="بداية الدوام" error={errors.start}><input type="time" value={form.start} onChange={set('start')} /></Field>
-        <Field label="نهاية الدوام" error={errors.end}><input type="time" value={form.end} onChange={set('end')} /></Field>
+      <div className="grid two">
+        <Field label="الحضور" error={errors.start}><input type="time" value={form.start} onChange={set('start')} /></Field>
+        <Field label="الانصراف" error={errors.end}><input type="time" value={form.end} onChange={set('end')} /></Field>
       </div>
-      <div className="form-section">تسجيل الحضور الإلكتروني</div>
-      <div className="grid">
-        <Field label="يفتح الحضور" error={errors.inFrom}><input type="time" value={form.inFrom} onChange={set('inFrom')} /></Field>
-        <Field label="يُغلق الحضور" error={errors.inTo}><input type="time" value={form.inTo} onChange={set('inTo')} /></Field>
-        <Field label="يفتح الانصراف" error={errors.outFrom}><input type="time" value={form.outFrom} onChange={set('outFrom')} /></Field>
-        <Field label="يُغلق الانصراف (نهاية اليوم)" error={errors.outTo}><input type="time" value={form.outTo} onChange={set('outTo')} /></Field>
+      <div className="grid two">
+        <Field label="إمكانية الحضور" error={errors.inFrom}><input type="time" value={form.inFrom} onChange={set('inFrom')} /></Field>
+        <Field label="إمكانية الانصراف" error={errors.outFrom}><input type="time" value={form.outFrom} onChange={set('outFrom')} /></Field>
       </div>
       <div className="form-actions">
         <button className="btn" disabled={busy || !changed}>{busy ? <Spinner /> : <Icon name="check" size={16} />}حفظ</button>
