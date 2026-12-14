@@ -150,12 +150,6 @@ function Today({ onLogout }) {
         <div>
           <h1>Attendance</h1>
           <p className="ck-muted">{data.email}<br />{data.date} - {data.time}</p>
-          {data.shift && (
-            <p className="ck-muted">
-              {data.shift.type === 'ONLINE' ? 'Online' : 'On-site'} shift {data.shift.start} - {data.shift.end}.
-              Check-in from {data.shift.inFrom}, check-out from {data.shift.outFrom}.
-            </p>
-          )}
         </div>
         <button className="ck-link" onClick={onLogout}>Sign out</button>
       </div>

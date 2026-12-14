@@ -5,7 +5,7 @@ import CheckIn from './checkin/CheckIn.jsx';
 import Employees from './pages/Employees.jsx';
 import ImportEmployees from './pages/ImportEmployees.jsx';
 import Holidays from './pages/Holidays.jsx';
-import Shifts from './pages/Shifts.jsx';
+// import Shifts from './pages/Shifts.jsx';
 import Report from './pages/Report.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import EmployeeDetails from './pages/EmployeeDetails.jsx';
@@ -24,7 +24,7 @@ const NAV = [
     { to: '/employees', label: 'الموظفين', icon: 'users' },
     { to: '/import', label: 'رفع موظفين Excel', icon: 'upload', admin: true },
     { to: '/holidays', label: 'العطلات الرسمية', icon: 'calendar', admin: true },
-    { to: '/shifts', label: 'مواعيد الورديات', icon: 'clock', admin: true },
+    // { to: '/shifts', label: 'مواعيد الورديات', icon: 'clock', admin: true },
   ] },
   { group: 'الحضور والانصراف', items: [
     // hidden for now (route closed too); the screen's code stays in pages/Pull.jsx
@@ -96,7 +96,7 @@ function Shell({ user, logout }) {
             {user.isAdmin && <Route path="/lookups" element={<Lookups />} />}
             {user.isAdmin && <Route path="/import" element={<ImportEmployees />} />}
             {user.isAdmin && <Route path="/holidays" element={<Holidays />} />}
-            {user.isAdmin && <Route path="/shifts" element={<Shifts />} />}
+            {/* {user.isAdmin && <Route path="/shifts" element={<Shifts />} />} */}
             {/* {user.isAdmin && <Route path="/pull" element={<Pull />} />} */}
             <Route path="/reports" element={<Navigate to="/reports/actual" replace />} />
             <Route path="/reports/actual" element={<Report key="actual" kind="actual" />} />

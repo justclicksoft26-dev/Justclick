@@ -1,5 +1,14 @@
 export const TIMEZONE = process.env.CHECKIN_TZ || 'Asia/Riyadh';
 
+const m = (h, min = 0) => h * 60 + min;
+
+// Times are local (TIMEZONE), as [start, end) in minutes since midnight.
+// Working window: 06:00 - 14:00. Outside it both buttons are closed.
+// Check-in  : open 06:00 - 13:00
+// Check-out : open 13:30 - 14:00
+export const CHECK_IN_CLOSED = [[m(0), m(6, 0)], [m(13), m(24)]];
+export const CHECK_OUT_CLOSED = [[m(0), m(13, 30)], [m(14), m(24)]];
+
 export function now() {
   return new Date();
 }
@@ -29,4 +38,13 @@ export function localStamp(d = now()) {
   });
   const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
   return `${p.year}-${p.month}-${p.day} ${String(Number(p.hour) % 24).padStart(2, '0')}:${p.minute}:${p.second}`;
+}
+
+const inRanges = (min, ranges) => ranges.some(([a, b]) => min >= a && min < b);
+
+export function windows(minutes = localParts().minutes) {
+  return {
+    checkIn: !inRanges(minutes, CHECK_IN_CLOSED),
+    checkOut: !inRanges(minutes, CHECK_OUT_CLOSED),
+  };
 }
